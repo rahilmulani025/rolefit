@@ -70,6 +70,7 @@ export function DashboardView({
   analysisTotal,
   recentAnalyses,
   analysesUnavailable,
+  savedVersionsTotal = 0,
 }: {
   name: string | null;
   profileUnavailable: boolean;
@@ -79,6 +80,7 @@ export function DashboardView({
   analysisTotal: number;
   recentAnalyses: AnalysisSummaryItem[];
   analysesUnavailable: boolean;
+  savedVersionsTotal?: number;
 }) {
   const [sampleOpen, setSampleOpen] = useState(false);
   const latestAnalysis = recentAnalyses[0] ?? null;
@@ -151,12 +153,14 @@ export function DashboardView({
             </div>
             <CardDescription>
               {resumeTotal > 0
-                ? "Your uploaded PDF and DOCX resumes are stored privately."
+                ? `${savedVersionsTotal} saved optimized version(s) in Resume Builder.`
                 : "Upload a PDF or DOCX resume to get started."}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex items-center justify-between gap-2 pt-0">
-            <span className="text-xs text-muted">PDF & DOCX supported</span>
+            <Link href="/builder" className="text-xs text-muted hover:underline">
+              {savedVersionsTotal > 0 ? "Open Resume Builder" : "PDF & DOCX supported"}
+            </Link>
             <Link href="/resumes" className="text-xs font-semibold text-navy hover:underline">
               {resumeTotal > 0 ? "Manage resumes →" : "Upload resume →"}
             </Link>

@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --import ./test-loader.mjs --experimental-strip-types --test src/services/resumes.test.ts src/services/analyses.test.ts"
+    "test": "node --import ./test-loader.mjs --experimental-strip-types --test src/services/resumes.test.ts src/services/analyses.test.ts src/services/optimizations.test.ts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.4",

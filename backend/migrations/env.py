@@ -4,6 +4,7 @@ from sqlalchemy.sql.schema import BLANK_SCHEMA
 
 import app.models.candidate_profile  # noqa: F401
 import app.models.job_analysis  # noqa: F401
+import app.models.optimization  # noqa: F401
 import app.models.resume  # noqa: F401
 from app.core.database import make_engine
 from app.core.settings import get_settings

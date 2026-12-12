@@ -16,7 +16,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
-import { Button, buttonClassName } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -30,6 +30,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { ProgressBar } from "@/components/ui/progress-indicator";
 import { SkeletonCard } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { getClientAccessToken } from "@/lib/auth/session-token";
 import {
   deleteAnalysis,
@@ -41,6 +42,10 @@ import {
   type MatchClassification,
   type RequirementMatchResult,
 } from "@/services/analyses";
+import {
+  formatOptimizationError,
+  generateOptimizationSession,
+} from "@/services/optimizations";
 
 const COMPONENT_LABELS: Record<string, string> = {
   skills: "Skills alignment",
@@ -183,6 +188,11 @@ export default function AnalysisDetailPage() {
   const [reanalyzeError, setReanalyzeError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [optimizeOpen, setOptimizeOpen] = useState(false);
+  const [optimizeConsent, setOptimizeConsent] = useState(false);
+  const [optimizeFocusNote, setOptimizeFocusNote] = useState("");
+  const [optimizing, setOptimizing] = useState(false);
+  const [optimizeError, setOptimizeError] = useState<string | null>(null);
 
   const fetchAnalysis = useCallback(async () => {
     if (!analysisId) return;
@@ -244,6 +254,23 @@ export default function AnalysisDetailPage() {
     } catch (error) {
       setReanalyzeError(formatAnalysisError(error));
       setDeleting(false);
+    }
+  }
+
+  async function handleStartOptimization() {
+    if (!analysis || !optimizeConsent || optimizing) return;
+    setOptimizing(true);
+    setOptimizeError(null);
+    try {
+      const token = await getClientAccessToken();
+      const session = await generateOptimizationSession(token, analysis.id, {
+        consent_external_ai: true,
+        focus_note: optimizeFocusNote.trim() || null,
+      });
+      router.push(`/optimization/${session.id}`);
+    } catch (error) {
+      setOptimizeError(formatOptimizationError(error));
+      setOptimizing(false);
     }
   }
 
@@ -329,14 +356,17 @@ export default function AnalysisDetailPage() {
             >
               Delete
             </Button>
-            <Link
-              href="/builder"
-              className={buttonClassName({ variant: "outline", size: "sm" })}
-              title="Resume optimization activates in Milestone 6"
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setOptimizeError(null);
+                setOptimizeOpen(true);
+              }}
+              leftIcon={<Layers className="size-4" />}
             >
-              <Layers className="size-4 text-muted" aria-hidden="true" />
-              <span>Optimize resume (M6)</span>
-            </Link>
+              Optimize resume
+            </Button>
           </div>
         }
       />
@@ -644,6 +674,72 @@ export default function AnalysisDetailPage() {
               onClick={() => void handleDelete()}
             >
               Delete analysis
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={optimizeOpen} onOpenChange={(o) => !optimizing && setOptimizeOpen(o)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Generate evidence-linked optimization</DialogTitle>
+            <DialogDescription>
+              RoleFit will send your sanitized resume sections and target job requirements to the
+              configured AI provider to generate targeted improvement recommendations. Local contact
+              information is excluded, and your original uploaded resume remains unchanged.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <label
+                htmlFor="opt-focus-note"
+                className="mb-1.5 block text-xs font-medium text-navy"
+              >
+                Optional focus note
+              </label>
+              <Textarea
+                id="opt-focus-note"
+                rows={2}
+                maxLength={300}
+                placeholder="e.g., Emphasize backend API reliability and PostgreSQL work"
+                value={optimizeFocusNote}
+                onChange={(e) => setOptimizeFocusNote(e.target.value)}
+                disabled={optimizing}
+              />
+            </div>
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-canvas p-3 text-xs text-ink">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 rounded border-line accent-teal"
+                checked={optimizeConsent}
+                onChange={(e) => setOptimizeConsent(e.target.checked)}
+                disabled={optimizing}
+              />
+              <span>
+                I understand my sanitized resume structure and target job requirements will be
+                processed by RoleFit&apos;s external AI provider, and I will review all suggestions
+                for accuracy before saving.
+              </span>
+            </label>
+            {optimizeError && <ErrorState title="Optimization failed" description={optimizeError} />}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="md"
+              disabled={optimizing}
+              onClick={() => setOptimizeOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              loading={optimizing}
+              disabled={!optimizeConsent || optimizing}
+              onClick={() => void handleStartOptimization()}
+            >
+              Generate recommendations
             </Button>
           </DialogFooter>
         </DialogContent>

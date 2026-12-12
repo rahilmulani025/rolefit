@@ -16,7 +16,7 @@ FastAPI validates every protected bearer token with the configured Supabase Auth
 
 SQLAlchemy uses a bounded Psycopg connection pool. Each profile transaction sets the verified subject locally, and repository queries constrain reads and changes to that subject. A dedicated runtime login is subject to profile RLS and receives narrow grants. A separate operator connection applies Alembic revisions. Profiles are created idempotently on first authenticated profile access, so a pending email verification creates no application profile.
 
-Storage uses a private `resumes` bucket configured in the Supabase dashboard. The migration supplies a read policy checking the signed-in identity against both the object prefix and recorded owner. File writes and signed links are planned for M3. See the [Supabase setup guide](SUPABASE_SETUP.md).
+Storage uses a private `resumes` bucket configured in the Supabase dashboard. Migration `0001_profiles` supplies the owner-scoped read policy, and migration `0002_resumes` adds owner-scoped insert and delete policies on `storage.objects`. FastAPI authorizes Storage operations using the verified user's bearer token and generates short-lived signed URLs (`120s` TTL) for downloads. Original uploads are preserved under `<user_id>/<resume_id>/original.<ext>`, and `public.resumes` / `public.resume_extractions` persist metadata and deterministic extraction outputs. See [Supabase setup guide](SUPABASE_SETUP.md) and [API contracts](API_CONTRACTS.md).
 
 ## Planned AI integration
 

@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.account import router as account_router
+from app.api.v1.resumes import router as resumes_router
 from app.core.settings import Settings
 from app.schemas.system import HealthResponse, InfoResponse
 
@@ -15,6 +16,7 @@ def health() -> HealthResponse:
 def create_router(settings: Settings) -> APIRouter:
     router = APIRouter(prefix=f"/api/{API_VERSION}", tags=["system"])
     router.include_router(account_router)
+    router.include_router(resumes_router)
     router.add_api_route("/health", health, methods=["GET"], summary="API health")
 
     @router.get("/info")

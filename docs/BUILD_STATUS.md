@@ -1,52 +1,49 @@
 # Build status
 
-**Milestone M2.1 · Hosted Supabase integration and final acceptance**
-
-**PARTIAL · Hosted database and storage checks pass. Brevo SMTP authentication blocks two-account acceptance.**
+**Milestone M3 · Resume processing engine (Full-Stack Complete)**  
+**Branch: `feat/m3-resume-processing` · Verified locally on December 12, 2026**
 
 ## Current implementation
 
-- Supabase Auth handles registration, email verification and resend, login, logout, and recovery. Next.js verifies sessions before rendering any of the seven workspace routes. The public landing page is accessible to guests.
-- FastAPI verifies the bearer identity and serves the account and profile endpoints. The dashboard reads the persisted profile name, and Settings can edit full name and career stage after the backend is configured. Resume, analysis, and interview metrics are planned.
-- Alembic revision `0001_profiles` creates owned profiles with a UUID primary key and index, foreign key, validation constraints, timestamp trigger, and forced RLS. It also installs the owner-scoped read policy for the intended private resume bucket. A restricted runtime role passes the verified subject into each database transaction.
+### Milestone 3 Backend & Parser
+- **Database schema & migration (`0002_resumes`)**: `public.resumes` and `public.resume_extractions` with UUID PKs, `ON DELETE CASCADE` FKs, `(user_id, checksum)` uniqueness, size/status constraints, `UPDATE` triggers, `ENABLE` + `FORCE ROW LEVEL SECURITY`, narrow `rolefit_runtime` grants, and `storage.objects` `INSERT`/`DELETE` owner policies on the private `resumes` bucket.
+- **PDF & DOCX parsers**: PyMuPDF `1.25.5` (header validation, 30-page cap, reading-order block extraction, empty-page & password-protected PDF detection, `image_only_pdf` warning) and `python-docx 1.2.0` (zip-expansion guard, document-order paragraphs/headings/lists/tables).
+- **Normalization & sectioning**: NFKC normalization preserving `C++`, `C#`, `.NET`, `Node.js`, emails, URLs, dates, percentages, and versions; deterministic 15-section grouping + `unclassified` fallback.
+- **Private Storage & APIs (`/api/v1/resumes`)**: `POST`, `GET` (paginated), `GET /{id}`, `GET /{id}/extraction`, `GET /{id}/download` (`120s` signed URL), `PATCH /{id}`, `DELETE /{id}` authorized via user bearer token + Storage RLS with compensating delete on DB failure.
 
-## M2.1 verification
+### Milestone 3 Frontend Integration
+- **Typed API client & resume service**: Extended `frontend/src/lib/api-client.ts` (method/FormData support, structured `ApiError` codes, 15s JSON / 30s upload timeouts) and created `frontend/src/services/resumes.ts` with runtime decoders and error mapping.
+- **My Resumes workspace (`/resumes`)**: `ResumeUploadPanel` (drag-and-drop, native picker, optional display name, indeterminate processing state, `AbortController` cancel), `ResumeList` with `ResumeStatusBadge` and action menu, pagination, empty/loading/error states, `RenameResumeDialog`, and `DeleteResumeDialog`.
+- **Resume details & extraction review (`/resumes/[resumeId]`)**: Document metadata, short-lived signed URL download and inline PDF preview, collapsible detected sections with page/paragraph source refs, `Normalized text` / `Raw text` untrusted plain-text preview, and actionable parser warnings (including scanned/image-only PDF guidance).
+- **Job Analysis wizard (`/analysis/new`) & Dashboard (`/dashboard`)**: `/analysis/new` Step 1 loads persisted resumes, supports inline upload, validates usability via backend before advancing, and preserves selection across Steps 1–4 (analysis submission remains pending M4–M5). `/dashboard` displays real saved resume counts and recent resumes.
+
+## Regression & verification results
 
 | Check | Result |
 | --- | --- |
-| Frontend lint, TypeScript, and production build | Passed. All seven workspace routes render dynamically. |
-| Backend pytest | 44 passed, 1 opt-in PostgreSQL test skipped with no test database. All 45 passed when that test ran on disposable PostgreSQL 18.7. |
-| Ruff lint and format | Passed. |
-| Migration and database | Local Alembic head is `0001_profiles`. Offline SQL, local upgrade, and schema drift checks passed. Two synthetic identities verified profile persistence, cross-account read and write denial, transaction-scoped identity, and the storage read policy with stand-ins for Supabase-managed schemas. |
-| Live local API | Public health returned 200, the local frontend origin was allowed, guest identity and profile calls returned 401, and readiness returned a generic 503 for missing database configuration. |
-| Chrome at 1440 px and 390 px | Public landing and auth screens, all seven guest redirects, local backend connectivity, mobile menu, form validation, missing configuration, and invalid confirmation and recovery links passed. No horizontal overflow, browser errors, or unexpected network failures were observed. |
-| Development logs | Chrome exposed Next.js logging synthetic password and email-token arguments. Server Function argument logging was disabled. The repeated check verified both synthetic values were absent while request logs remained available. |
+| `uv run --no-sync pytest` (backend) | **58 passed, 1 skipped** (`test_postgres_integration.py` opt-in test skipped without `ROLEFIT_TEST_POSTGRES_URL`). |
+| `uv run --no-sync ruff check .` & `ruff format --check .` | **Passed** (`All checks passed!`, `41 files already formatted`). |
+| `npm run lint` (frontend) | **Passed** (`eslint .`). |
+| `npm run typecheck` (frontend) | **Passed** (`next typegen && tsc --noEmit`). |
+| `npm test` (frontend) | **3 passed** (`src/services/resumes.test.ts` with mocked `fetch`). |
+| `npm run build` (frontend) | **Passed** (Next.js production build compiled cleanly, including `/resumes/[resumeId]`). |
+| Hosted Alembic & DB readiness | `alembic current` → `0002_resumes (head)`; `alembic check` → `No new upgrade operations detected.`; `/api/v1/ready` → `200 {"status": "ok"}`. |
+| Live hosted E2E browser check (`http://localhost:3000`) | Verified authenticated `/resumes` upload, private Storage + PostgreSQL persistence, `/resumes/[resumeId]` section/text extraction review (`Normalized`/`Raw` toggle), persistence across reload, signed URL download & inline PDF preview, `Rename` dialog, `/analysis/new?resumeId=...` pre-selection & Steps 1–4 preservation, `/dashboard` real resume count (`2 saved`) & recent list, responsive layouts (`1440px`, `1024px`, `768px`, `390px` with zero horizontal overflow), and permanent `Delete` confirmation. Zero console errors. Note: user uploaded two PDF resumes during the live browser session (DOCX extraction was verified via automated backend tests); an initial `8s` timeout on concurrent detail load was fixed by raising the default `apiRequest` timeout to `15s`. |
 
-## Hosted blockers and handoff
+## Verification screenshots
 
-- Both apps now use the authorized development project's URL and publishable key. The frontend site URL is explicitly set to localhost. Hosted Auth settings returned 200 and confirmed the email provider, open registration, and required email confirmation. The dashboard already had the correct Site URL. Both exact redirects were saved, and the minimum password length was raised to eight.
-- The `resumes` bucket exists with public access disabled, a 5,242,880-byte limit, and the PDF and DOCX MIME allowlist. A publishable-key-only bucket metadata request was denied. The owner-scoped read policy is installed.
-- The hosted database started with no profiles table or Alembic history. The transactional SQL generated by `alembic upgrade base:head --sql` was applied in the authorized Supabase SQL Editor. Catalog checks confirmed revision `0001_profiles`, profile constraints, its primary-key index, timestamp trigger, and forced RLS. A SQL transaction confirmed that `auth.uid()` reads the transaction-local subject and that it clears on commit.
-- The dedicated `rolefit_runtime` role has narrow connection, schema, and profile grants. Its login is enabled with a generated credential saved in the ignored local environment file. The live runtime login verified active RLS and the readiness endpoint returned 200. Signed-in profile persistence and cross-account tests are pending the two-account acceptance run.
-- The dashboard is using default email templates and blocks editing until an eligible email delivery option is configured. Real signup, confirmation, login, session persistence, logout, recovery, dashboard identity, and Settings persistence remain unverified. See the [Supabase setup and acceptance checks](SUPABASE_SETUP.md).
-- The reported `public.rls_auto_enable()` is owned by `postgres`, runs as a security definer with a fixed `pg_catalog` search path, returns `event_trigger`, and is attached to `ensure_rls` on `ddl_command_end`. It enables RLS and matches the [Supabase auto-RLS example](https://supabase.com/docs/guides/database/postgres/event-triggers). Effective execute privileges for `anon` and `authenticated` were confirmed, along with `PUBLIC` and `service_role` grants. RoleFit's migration defines its own RLS. Catalog metadata cannot establish who installed the helper. The grants warrant owner review, but the audit found no RoleFit RLS bypass. The helper and its permissions were left unchanged.
-- The current frontend lint, TypeScript, and production build passed with the synchronized project configuration. On this pass the backend reported 44 passed and one opt-in PostgreSQL test skipped. Ruff lint and format checks passed. The disposable PostgreSQL and Chrome results above are from the earlier M2.1 checkpoint.
-- Git is on `main`, with no commits or remotes configured. The initial checkpoint awaits review. Environment files, credentials, dependency caches, private files, and generated document directories are ignored.
+Stored in `C:\Users\Rahil Mulani\.gemini\antigravity\brain\49bd27be-936c-4e57-a1ad-97a6703c5b44\verification_screenshots\m3_e2e\`:
+- `01-resumes-list-1440.png`
+- `02-resume-detail-extraction-1440.png`
+- `03-analysis-new-step4-1440.png`
+- `04-dashboard-1440.png`
+- `05-resumes-mobile-390.png`
 
-## Final blocker check
+## Deferred M2.1 acceptance checks (scheduled for M11)
 
-- Both hosted templates use the RoleFit token-hash link. Both authorized signup submissions through the production frontend failed before email confirmation. A direct diagnostic against the same hosted Auth service returned HTTP 500 with a confirmation-email failure. Supabase Auth logs recorded Brevo SMTP `535 5.7.8 Authentication failed`. A valid Brevo SMTP login and key are needed before the confirmation, recovery, signed-in persistence, and two-account isolation checks can run.
-- The operator URI was corrected and authenticated. The runtime URI was provisioned separately. Both client connections to the Session pooler now use `verify-full` and passed certificate and hostname verification using the CA listed by Supabase. On each pooled connection, PostgreSQL reported `ssl=false` on its server-side session. The client certificate check verifies the connection to the pooler.
-- Online Alembic reported `0001_profiles (head)` and no new upgrade operations. The database revision and RLS policies were preserved. Public liveness and readiness returned 200, and unauthenticated identity and profile calls returned 401.
-- The live acceptance run independently confirmed the restricted runtime role lacks RLS bypass, the bucket is private with a 5 MB PDF/DOCX allowlist and the expected owner-scoped read policy, anonymous bucket metadata is denied, and a guest dashboard request redirects to login. Signed-in ownership was not exercised because signup failed.
-- Frontend lint, TypeScript, and production build passed during the acceptance run. Ruff lint and format checks passed. The ordinary backend suite passed **44 tests**, with the opt-in PostgreSQL test skipped. The earlier disposable PostgreSQL 18.7 run passed all **45 tests**.
-
-## Historical M0 and M1 verification
-
-- **M0** established the Next.js and FastAPI apps, health endpoints, local backend connectivity indicator, and CI workflow.
-- **M1 and M1.1** added the RoleFit design system, responsive landing and application shell, auth form UI, resume staging, analysis wizard, and clearly labeled illustrative analysis. Historical frontend checks and 13 backend tests passed. Responsive browser checks were reported at 1440, 1280, 1024, 768, and 390 px. M2 integrated the existing auth forms and replaced the Settings placeholder.
-- The temporary RoleFit wordmark is in use while final brand assets are pending.
+- Formal two-account hosted E2E walkthrough with dedicated test recipients (Brevo email delivery, confirmation link, recovery link reuse/expiry, and two-account direct Data API RLS isolation check).
 
 ## Pending milestones
 
-M3 adds PDF/DOCX upload and extraction. M4–M5 add AI adapters, job requirements, and scoring. Later milestones cover resume optimization, export, interviews, and performance reporting. Hosted M2.1 acceptance is required before beginning M3.
+- **M4–M5**: Server-side AI adapters (Groq/Gemini), structured candidate profile extraction, job-description parsing, and deterministic RoleFit scoring.
+- **M6–M11**: Resume optimization, ATS export, mock interviews, performance reporting, and full E2E acceptance.

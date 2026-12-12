@@ -26,7 +26,9 @@ See [Supabase Auth email templates](https://supabase.com/docs/guides/auth/auth-e
 
 ### Brevo delivery for hosted acceptance
 
-The hosted dashboard accepted the confirmation and recovery template edits. Both frontend signup attempts failed, and Supabase Auth logs showed Brevo rejecting the relay credentials with `535 5.7.8 Authentication failed`. Reenter the Brevo SMTP login and an active SMTP key in Supabase before retrying. Delivery and link execution still need verification with dedicated test accounts.
+The hosted dashboard accepted the confirmation and recovery template edits. The initial signup attempts and both frontend retries failed with Brevo SMTP `535 5.7.8 Authentication failed` in Supabase Auth logs. Those attempts created neither hosted test account. Brevo subsequently accepted one direct authentication attempt with SMTP `235` on port `587` over STARTTLS (TLS 1.3), with certificate and hostname verification. The direct test sent no email. Before correction, the Supabase dashboard showed the correct relay host, port `465`, and a username that differed from the Brevo SMTP login. The stored password is hidden.
+
+After the operator saved port `587` and the tested login and key, both authorized test accounts were created through the RoleFit frontend. Supabase recorded confirmation send timestamps, and Brevo showed `Delivered` for both confirmation messages. Email verification, password recovery, and the signed-in acceptance checks still require completion.
 
 RoleFit reads `token_hash` from each email link's fragment and verifies it server-side through Supabase. The default Supabase links do not supply that fragment, and this project's dashboard requires an eligible delivery option to edit the templates. The built-in mailer also limits recipients to organization team members and currently allows two messages per hour across the project. Keep email confirmation enabled.
 

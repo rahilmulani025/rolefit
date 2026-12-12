@@ -1,14 +1,25 @@
 from alembic import context
 from sqlalchemy import MetaData
+from sqlalchemy.sql.schema import BLANK_SCHEMA
 
+import app.models.resume  # noqa: F401
 from app.core.database import make_engine
 from app.core.settings import get_settings
 from app.models.profile import Base
 
+
 # PostgreSQL reflection omits the default schema from foreign-key definitions.
+def _strip_public_fk_schema(_table, _to_schema, _constraint, referred_schema):
+    return BLANK_SCHEMA if referred_schema == "public" else referred_schema
+
+
 migration_metadata = MetaData()
 for table in Base.metadata.tables.values():
-    table.to_metadata(migration_metadata, schema=None if table.schema == "public" else table.schema)
+    table.to_metadata(
+        migration_metadata,
+        schema=None if table.schema == "public" else table.schema,
+        referred_schema_fn=_strip_public_fk_schema,
+    )
 
 
 def include_name(name, type_, parent_names):

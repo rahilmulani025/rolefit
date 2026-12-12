@@ -1,134 +1,264 @@
 "use client";
 
-import { FileText, Plus, Upload } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, CheckCircle2, FileText, Plus, RefreshCw, Upload } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
-import { FileUpload, type SelectedResumeFile } from "@/components/ui/file-upload";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionHeading } from "@/components/ui/section-heading";
-import { ResumeList, type LocalResumeItem } from "@/features/resumes/resume-list";
+import { SkeletonCard } from "@/components/ui/skeleton";
+import { DeleteResumeDialog, RenameResumeDialog } from "@/features/resumes/resume-dialogs";
+import { ResumeList } from "@/features/resumes/resume-list";
+import { ResumeUploadPanel } from "@/features/resumes/resume-upload-panel";
+import { getClientAccessToken } from "@/lib/auth/session-token";
+import {
+  formatResumeError,
+  getResumeDownload,
+  listResumes,
+  type Resume,
+} from "@/services/resumes";
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${kb.toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
+const PAGE_SIZE = 10;
 
 export default function ResumesPage() {
-  const [selectedFile, setSelectedFile] = useState<SelectedResumeFile | null>(null);
-  const [stagedResumes, setStagedResumes] = useState<LocalResumeItem[]>([]);
-  const [showUploadPanel, setShowUploadPanel] = useState(true);
+  const [items, setItems] = useState<Resume[]>([]);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  function handleStageFile() {
-    if (!selectedFile) return;
-    const item: LocalResumeItem = {
-      id: `${selectedFile.name}-${Date.now()}`,
-      name: selectedFile.name,
-      extension: selectedFile.extension,
-      sizeLabel: formatFileSize(selectedFile.sizeBytes),
-      selectedDateLabel: new Date().toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      }),
-    };
-    setStagedResumes((prev) => [item, ...prev]);
-    setSelectedFile(null);
+  const [showUploadPanel, setShowUploadPanel] = useState(true);
+  const [recentUploaded, setRecentUploaded] = useState<Resume | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [renameTarget, setRenameTarget] = useState<Resume | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Resume | null>(null);
+
+  const fetchResumes = useCallback(async (nextOffset: number) => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const token = await getClientAccessToken();
+      const data = await listResumes(token, { limit: PAGE_SIZE, offset: nextOffset });
+      setItems(data.items);
+      setTotal(data.total);
+      setOffset(data.offset);
+    } catch (error) {
+      setLoadError(formatResumeError(error));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void getClientAccessToken()
+      .then((token) => listResumes(token, { limit: PAGE_SIZE, offset: 0 }, controller.signal))
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setItems(data.items);
+        setTotal(data.total);
+        setOffset(data.offset);
+        setLoadError(null);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoadError(formatResumeError(error));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, []);
+
+  function handleUploaded(created: Resume) {
+    setRecentUploaded(created);
+    setActionError(null);
+    void fetchResumes(0);
   }
 
+  async function handleDownload(resume: Resume) {
+    if (downloadingId) return;
+    setActionError(null);
+    setDownloadingId(resume.id);
+    try {
+      const token = await getClientAccessToken();
+      const dl = await getResumeDownload(token, resume.id);
+      window.open(dl.signed_url, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      setActionError(formatResumeError(error));
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
+  function handleRenamed(updated: Resume) {
+    setItems((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+    if (recentUploaded?.id === updated.id) {
+      setRecentUploaded(updated);
+    }
+  }
+
+  function handleDeleted(deletedId: string) {
+    if (recentUploaded?.id === deletedId) {
+      setRecentUploaded(null);
+    }
+    const nextOffset = items.length === 1 && offset >= PAGE_SIZE ? offset - PAGE_SIZE : offset;
+    void fetchResumes(nextOffset);
+  }
+
+  const startItem = total === 0 ? 0 : offset + 1;
+  const endItem = Math.min(offset + items.length, total);
+
   return (
-      <div className="space-y-8">
-        <PageHeader
-          eyebrow="Workspace"
-          title="My Resumes"
-          description="Select a PDF or DOCX resume to validate its format and prepare it for role analysis."
-          actions={
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Workspace"
+        title="My Resumes"
+        description="Upload PDF or DOCX resumes, review extracted sections, and prepare documents for role analysis."
+        actions={
+          <Button
+            variant="primary"
+            size="md"
+            leftIcon={<Plus className="size-4" />}
+            onClick={() => setShowUploadPanel((prev) => !prev)}
+          >
+            {showUploadPanel ? "Hide upload panel" : "Upload resume"}
+          </Button>
+        }
+      />
+
+      {showUploadPanel && <ResumeUploadPanel onUploaded={handleUploaded} />}
+
+      {recentUploaded && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-success/25 bg-success-soft/60 px-4 py-3 text-sm text-ink"
+        >
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />
+            <span>
+              <strong className="font-semibold">{recentUploaded.display_name}</strong> was uploaded
+              and processed.
+            </span>
+          </div>
+          <Link
+            href={`/resumes/${recentUploaded.id}`}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-navy underline underline-offset-4 hover:no-underline"
+          >
+            <span>Review extracted content</span>
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+      )}
+
+      {actionError && <ErrorState title="Resume action failed" description={actionError} />}
+
+      <section aria-label="Resume list" className="space-y-4">
+        <SectionHeading
+          title="Saved resumes"
+          description="Your uploaded documents are stored privately and persisted across sessions."
+          action={
             <Button
-              variant="primary"
-              size="md"
-              leftIcon={<Plus className="size-4" />}
-              onClick={() => setShowUploadPanel((prev) => !prev)}
+              variant="ghost"
+              size="sm"
+              disabled={loading}
+              onClick={() => void fetchResumes(offset)}
+              leftIcon={<RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />}
             >
-              {showUploadPanel ? "Hide upload panel" : "Upload resume"}
+              Refresh
             </Button>
           }
         />
 
-        <ErrorState
-          tone="info"
-          title="Resume storage and parsing activate in Milestone 3"
-          description="Files selected here are validated locally in your browser. RoleFit does not upload, store, or parse resume content on the server yet."
-        />
+        {loading ? (
+          <div className="space-y-3">
+            <SkeletonCard />
+            <SkeletonCard />
+          </div>
+        ) : loadError ? (
+          <ErrorState
+            title="Could not load resumes"
+            description={loadError}
+            action={
+              <Button variant="outline" size="sm" onClick={() => void fetchResumes(offset)}>
+                Try again
+              </Button>
+            }
+          />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={<FileText className="size-5" />}
+            title="No resumes uploaded yet"
+            description="Upload a text-based PDF or DOCX resume above to extract sections, preview text, and prepare for job analysis."
+            action={
+              !showUploadPanel ? (
+                <Button
+                  variant="primary"
+                  size="md"
+                  leftIcon={<Upload className="size-4" />}
+                  onClick={() => setShowUploadPanel(true)}
+                >
+                  Upload resume
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <>
+            <ResumeList
+              items={items}
+              total={total}
+              downloadingId={downloadingId}
+              onDownload={(resume) => void handleDownload(resume)}
+              onRename={setRenameTarget}
+              onDelete={setDeleteTarget}
+            />
 
-        {showUploadPanel && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Add a resume</CardTitle>
-              <CardDescription>
-                Accepted formats: PDF (.pdf) and Word (.docx) up to 5 MB. Original files are always
-                preserved once storage is connected.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <FileUpload
-                selectedFile={selectedFile}
-                onFileSelect={setSelectedFile}
-                onFileRemove={() => setSelectedFile(null)}
-              />
-              {selectedFile && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-canvas px-4 py-3">
-                  <p className="text-xs text-muted">
-                    Ready to stage locally in this session (not uploaded to server).
-                  </p>
+            {total > PAGE_SIZE && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <p className="text-xs text-muted">
+                  Showing {startItem}–{endItem} of {total} resumes
+                </p>
+                <div className="flex items-center gap-2">
                   <Button
-                    variant="secondary"
+                    variant="outline"
                     size="sm"
-                    leftIcon={<Upload className="size-4" />}
-                    onClick={handleStageFile}
+                    disabled={offset === 0 || loading}
+                    onClick={() => void fetchResumes(Math.max(0, offset - PAGE_SIZE))}
                   >
-                    Stage for local preview
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={offset + items.length >= total || loading}
+                    onClick={() => void fetchResumes(offset + PAGE_SIZE)}
+                  >
+                    Next
                   </Button>
                 </div>
-              )}
-            </CardContent>
-          </Card>
+              </div>
+            )}
+          </>
         )}
+      </section>
 
-        <section aria-label="Resume list" className="space-y-4">
-          <SectionHeading
-            title="Saved resumes"
-            description="Your uploaded and versioned resumes will appear here."
-          />
+      <RenameResumeDialog
+        resume={renameTarget}
+        open={Boolean(renameTarget)}
+        onOpenChange={(open) => !open && setRenameTarget(null)}
+        onRenamed={handleRenamed}
+      />
 
-          {stagedResumes.length === 0 ? (
-            <EmptyState
-              icon={<FileText className="size-5" />}
-              title="No resumes saved yet"
-              description="Select a PDF or DOCX resume above to test client-side validation and preview how your resume list will appear."
-              action={
-                !showUploadPanel ? (
-                  <Button
-                    variant="primary"
-                    size="md"
-                    leftIcon={<Upload className="size-4" />}
-                    onClick={() => setShowUploadPanel(true)}
-                  >
-                    Select a resume
-                  </Button>
-                ) : undefined
-              }
-            />
-          ) : (
-            <ResumeList
-              items={stagedResumes}
-              onRemove={(id) => setStagedResumes((prev) => prev.filter((item) => item.id !== id))}
-            />
-          )}
-        </section>
-      </div>
+      <DeleteResumeDialog
+        resume={deleteTarget}
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        onDeleted={handleDeleted}
+      />
+    </div>
   );
 }

@@ -11,6 +11,9 @@ dependencies = [
     "pydantic",
     "pydantic-settings",
     "pyjwt>=2.15.1",
+    "pymupdf>=1.25,<1.26",
+    "python-docx>=1.2.0",
+    "python-multipart>=0.0.34",
     "sqlalchemy>=2,<3",
     "uvicorn",
 ]

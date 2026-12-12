@@ -27,13 +27,99 @@ The account routes require `Authorization: Bearer <Supabase access token>` and s
 
 Missing or invalid credentials return `401 unauthorized` with a Bearer challenge. Unverified email returns `403 email_unverified`. Missing or unavailable Auth or PostgreSQL configuration returns `503` with a stable error code and a generic message. Readiness checks PostgreSQL and the profile schema. Public liveness continues to report process health independently.
 
+## M3 resume processing endpoints
+
+All `/api/v1/resumes` endpoints require `Authorization: Bearer <Supabase access token>` and return `Cache-Control: private, no-store`. Users can only access, rename, download, or delete their own resumes; non-owned or missing IDs return `404 resume_not_found`.
+
+| Method and path | Request / Query | Success response |
+| --- | --- | --- |
+| `POST /api/v1/resumes` | `multipart/form-data`: `file` (PDF or DOCX, <= 5 MB), optional `display_name` | `201` `ResumeResponse` |
+| `GET /api/v1/resumes` | `limit` (1–100, default 20), `offset` (>= 0, default 0) | `200` `ResumeListResponse` |
+| `GET /api/v1/resumes/{resume_id}` | — | `200` `ResumeResponse` |
+| `GET /api/v1/resumes/{resume_id}/extraction` | — | `200` `ResumeExtractionResponse` |
+| `GET /api/v1/resumes/{resume_id}/download` | — | `200` `ResumeDownloadResponse` (signed URL, 120s TTL) |
+| `PATCH /api/v1/resumes/{resume_id}` | JSON `{"display_name": "<1..150 chars>"}` | `200` `ResumeResponse` |
+| `DELETE /api/v1/resumes/{resume_id}` | — | `200` `{"id": "<uuid>", "deleted": true}` |
+
+### Processing states & error codes
+- **`processing_status`**: `uploaded`, `processing`, `completed`, `completed_with_warnings`, `failed`.
+- **Upload validation errors**: `422 empty_file`, `422 unsupported_file_type`, `422 mime_type_mismatch`, `413 file_too_large`, `422 invalid_pdf_structure`, `422 password_protected_pdf`, `422 empty_document`, `422 corrupted_document`, `422 unsafe_archive`, `409 duplicate_resume`.
+
+### Synthetic documentation examples
+
+> **Note:** The payloads below are synthetic examples for frontend integration reference.
+
+#### `POST /api/v1/resumes` (`201 Created`)
+```json
+{
+  "id": "5b7c2d64-3d91-4d86-9f6e-2f4c1a0e8b12",
+  "original_filename": "jordan_resume.pdf",
+  "display_name": "jordan resume",
+  "content_type": "application/pdf",
+  "file_size": 84210,
+  "checksum": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "processing_status": "completed",
+  "processing_error": null,
+  "created_at": "2026-12-12T12:00:00Z",
+  "updated_at": "2026-12-12T12:00:00Z"
+}
+```
+
+#### `GET /api/v1/resumes/{resume_id}/extraction` (`200 OK`)
+```json
+{
+  "resume_id": "5b7c2d64-3d91-4d86-9f6e-2f4c1a0e8b12",
+  "processing_status": "completed",
+  "document_metadata": {
+    "page_count": 1,
+    "empty_pages": [],
+    "paragraph_count": null,
+    "table_count": null,
+    "char_count": 640,
+    "word_count": 92,
+    "is_image_only": false
+  },
+  "extraction_method": "pymupdf",
+  "parser_version": "m3-pymupdf-1.0",
+  "raw_text": "Jordan Candidate\nSummary\nSoftware graduate...",
+  "normalized_text": "Jordan Candidate\nSummary\nSoftware graduate...",
+  "detected_sections": [
+    {
+      "section_type": "professional_summary",
+      "heading": "Summary",
+      "content": "Software graduate...",
+      "page_start": 1,
+      "page_end": 1,
+      "paragraph_start": null,
+      "paragraph_end": null,
+      "char_start": 17,
+      "char_end": 43,
+      "confidence": 0.95
+    }
+  ],
+  "warnings": [],
+  "created_at": "2026-12-12T12:00:00Z",
+  "updated_at": "2026-12-12T12:00:00Z"
+}
+```
+
+#### `GET /api/v1/resumes/{resume_id}/download` (`200 OK`)
+```json
+{
+  "resume_id": "5b7c2d64-3d91-4d86-9f6e-2f4c1a0e8b12",
+  "filename": "jordan_resume.pdf",
+  "content_type": "application/pdf",
+  "signed_url": "https://<project>.supabase.co/storage/v1/object/sign/resumes/...",
+  "expires_in": 120
+}
+```
+
 ## Planned endpoints
 
 The paths below are proposals for their respective milestones.
 
 | Area | Candidate operations |
 | --- | --- |
-| Resumes | `POST /api/v1/resumes`, `GET /api/v1/resumes/{id}` |
 | Targets and analysis | `POST /api/v1/jobs`, `POST /api/v1/analyses`, `GET /api/v1/analyses/{id}` |
 | Optimization and exports | `POST /api/v1/analyses/{id}/suggestions`, `PATCH /api/v1/suggestions/{id}`, `POST /api/v1/resume-versions/{id}/exports` |
 | Interview practice | `POST /api/v1/interviews`, `POST /api/v1/interviews/{id}/answers`, `GET /api/v1/interviews/{id}/report` |

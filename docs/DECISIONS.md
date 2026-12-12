@@ -18,3 +18,5 @@
 | Use a restricted PostgreSQL runtime login and a separate Alembic operator login. | Explicit ownership filters and RLS enforce the same verified subject without handing schema privileges to the app. |
 | Create profiles lazily after verified authentication. | Concurrent initial requests can safely converge on one record, and verification remains independent of profile setup. |
 | Configure the private bucket through Supabase and version its access policy in Alembic. | Storage manages buckets and objects, while the repository keeps the ownership policy reproducible. |
+| Authorize private Storage operations with the verified user's bearer token and RLS rather than requiring a service-role key. | Keeps privileged service-role credentials out of the API runtime and enforces owner prefix checks directly in Supabase Storage RLS. |
+| Parse and validate uploads synchronously before storage upload, with compensating delete on DB failure. | Rejects invalid/corrupted/encrypted files before consuming storage and prevents orphan storage objects or database records. |

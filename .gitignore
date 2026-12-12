@@ -1,0 +1,62 @@
+# Environment variables and local credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.secrets/
+secrets/
+credentials.json
+service-account*.json
+
+# Python and tooling
+.venv/
+venv/
+.python/
+.uv-cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+dist/
+build/
+
+# Node and Next.js
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
+.npm-cache/
+
+# Tests and local data
+coverage/
+test-results/
+playwright-report/
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+uploads/
+generated/
+exports/
+private/
+
+# Editor, OS and runtime files
+.idea/
+.vscode/
+*.swp
+*.log
+.DS_Store
+Thumbs.db

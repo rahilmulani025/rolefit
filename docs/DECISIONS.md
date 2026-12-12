@@ -1,0 +1,20 @@
+# Architecture decisions
+
+| Decision | Rationale |
+| --- | --- |
+| Use one monorepo with separate application roots. | API changes and UI consumers can evolve in the same review while local setup and builds remain independent. |
+| Use a modular FastAPI monolith. | Routes, business logic, storage, and provider adapters can have clear boundaries with one deployable backend. |
+| Version product-facing routes under `/api/v1` and retain root liveness. | Product contracts can evolve independently of the liveness path. |
+| Check connectivity in the browser and only display it in development. | The indicator measures the same origin and network path used by the actual browser client. |
+| Require explicit CORS origins; enable API docs in development. | Local integration stays convenient and other environments have deliberate configuration. |
+| Track npm and uv lockfiles. | Local development and CI can install the same resolved versions using independent toolchains. |
+| Use the repository-level agent guide for both apps. | Next.js agent-file generation is disabled to keep instructions in the shared guide. |
+| Keep provider calls behind server-side adapters and scoring deterministic. | Provider changes can be contained and users can reproduce a score for a given rubric and inputs. |
+| Keep original resume documents and version derived records. | Users can trace suggestions and exports to the evidence used to produce them. |
+| Use Supabase SSR with Next.js Proxy and request-scoped verification. | Cookie refresh and protected rendering use the supported Next.js 16 integration. |
+| Verify bearer signatures through the project's Auth server. | The backend supports both asymmetric and legacy signing without storing a JWT secret. |
+| Keep email proof in a URL fragment until a user submits it. | The one-time Supabase proof stays out of HTTP URLs and automated link visits do not redeem it. |
+| Disable Next.js development logging of Server Function arguments. | Confirmation and recovery calls carry one-time email tokens and password values. |
+| Use a restricted PostgreSQL runtime login and a separate Alembic operator login. | Explicit ownership filters and RLS enforce the same verified subject without handing schema privileges to the app. |
+| Create profiles lazily after verified authentication. | Concurrent initial requests can safely converge on one record, and verification remains independent of profile setup. |
+| Configure the private bucket through Supabase and version its access policy in Alembic. | Storage manages buckets and objects, while the repository keeps the ownership policy reproducible. |

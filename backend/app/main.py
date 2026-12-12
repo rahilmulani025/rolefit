@@ -46,8 +46,17 @@ def create_app(settings: Settings | None = None) -> CORSMiddleware:
     return CORSMiddleware(
         api,
         allow_origins=settings.allowed_origins,
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Accept", "Authorization", "Content-Type"],
+        expose_headers=[
+            "Content-Disposition",
+            "X-RoleFit-Export-Filename",
+            "X-RoleFit-Export-Id",
+            "X-RoleFit-Readability-Score",
+            "X-RoleFit-Validation-Status",
+            "X-RoleFit-Page-Count",
+            "X-RoleFit-Readability-Report",
+        ],
     )
 
 

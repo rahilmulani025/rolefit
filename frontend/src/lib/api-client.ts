@@ -13,7 +13,7 @@ export class ApiError extends Error {
   }
 }
 
-function getApiBaseUrl(): URL {
+export function getApiBaseUrl(): URL {
   const configuredUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
   if (!configuredUrl) {
     throw new Error("Missing NEXT_PUBLIC_API_BASE_URL");
@@ -67,7 +67,7 @@ export async function apiRequest<T>(
   endpoint: string,
   decode: Decoder<T>,
   options: {
-    method?: "GET" | "POST" | "PATCH" | "DELETE";
+    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     accessToken?: string;
     json?: object;
     formData?: FormData;

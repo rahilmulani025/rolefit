@@ -143,9 +143,9 @@ export default function ResumeBuilderPage() {
       <div className="flex items-start gap-2.5 rounded-lg border border-line bg-canvas p-3.5 text-xs text-muted">
         <Info className="mt-0.5 size-4 shrink-0 text-navy" aria-hidden="true" />
         <p>
-          Saved resume versions store canonical structured document snapshots ready for{" "}
-          <span className="font-semibold text-navy">Milestone 7</span>. Styled PDF and DOCX file
-          export is not yet available in this release.
+          Open any saved resume version in the <span className="font-semibold text-navy">Resume Builder</span> to
+          choose an ATS-friendly template, customize formatting, preview the rendered PDF, and
+          download PDF or editable DOCX files.
         </p>
       </div>
 
@@ -212,6 +212,13 @@ export default function ResumeBuilderPage() {
                     })}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/builder/${ver.id}`}
+                      className={buttonClassName({ variant: "primary", size: "sm" })}
+                    >
+                      <Layers className="size-3.5" aria-hidden="true" />
+                      <span>Open Builder</span>
+                    </Link>
                     <Button
                       variant="outline"
                       size="sm"
@@ -219,7 +226,7 @@ export default function ResumeBuilderPage() {
                       onClick={() => void handleInspectVersion(ver.id)}
                       leftIcon={<Eye className="size-3.5" />}
                     >
-                      View draft
+                      Quick view
                     </Button>
                     {ver.optimization_session_id && (
                       <Link
@@ -346,14 +353,13 @@ export default function ResumeBuilderPage() {
                 )}
               </div>
               <DialogFooter>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled
-                  leftIcon={<FileText className="size-3.5" />}
+                <Link
+                  href={`/builder/${selectedVersion.id}`}
+                  className={buttonClassName({ variant: "outline", size: "sm" })}
                 >
-                  Export PDF/DOCX (M7)
-                </Button>
+                  <FileText className="size-3.5" aria-hidden="true" />
+                  <span>Open in Builder & Export</span>
+                </Link>
                 <Button
                   variant="primary"
                   size="sm"

@@ -132,12 +132,26 @@ All M4 endpoints require `Authorization: Bearer <Supabase access token>`, enforc
 ### AI error codes
 - `422 ai_consent_required`, `422 unusable_resume_extraction`, `422 ai_input_too_large`, `409 generation_in_progress`, `429 ai_rate_limited`, `504 ai_timeout`, `502 ai_invalid_response`, `503 ai_not_configured`, `503 ai_invalid_credentials`, `503 ai_model_unavailable`, `503 ai_provider_unavailable`.
 
+## M5 job analysis and deterministic scoring endpoints
+
+All M5 endpoints require `Authorization: Bearer <Supabase access token>`, enforce user ownership, and return `Cache-Control: private, no-store`.
+
+| Method and path | Request / Query | Success response |
+| --- | --- | --- |
+| `POST /api/v1/analyses` | JSON `AnalysisCreateRequest` (`resume_id`, `role_title`, optional `company_name`/`location`, `job_description` 40–32k chars, `consent_external_ai: true`) | `201 AnalysisResponse` (returns cached analysis when fingerprint matches) |
+| `GET /api/v1/analyses` | `limit` (1–100, default 20), `offset` (>= 0, default 0) | `200 AnalysisListResponse` |
+| `GET /api/v1/analyses/{analysis_id}` | — | `200 AnalysisResponse` or `404 analysis_not_found` |
+| `DELETE /api/v1/analyses/{analysis_id}` | — | `200 {"id": "<uuid>", "deleted": true}` |
+| `POST /api/v1/analyses/{analysis_id}/reanalyze` | JSON `{"consent_external_ai": true, "allow_fallback": false}` | `200 AnalysisResponse` |
+
+### Analysis error codes
+- `422 candidate_profile_required`, `422 candidate_profile_not_confirmed`, `422 unusable_resume_extraction`, `422 ai_consent_required`, `409 analysis_in_progress`, `404 analysis_not_found`.
+
 ## Planned endpoints
 
 The paths below are proposals for their respective milestones.
 
 | Area | Candidate operations |
 | --- | --- |
-| Targets and analysis | `POST /api/v1/jobs`, `POST /api/v1/analyses`, `GET /api/v1/analyses/{id}` |
 | Optimization and exports | `POST /api/v1/analyses/{id}/suggestions`, `PATCH /api/v1/suggestions/{id}`, `POST /api/v1/resume-versions/{id}/exports` |
 | Interview practice | `POST /api/v1/interviews`, `POST /api/v1/interviews/{id}/answers`, `GET /api/v1/interviews/{id}/report` |

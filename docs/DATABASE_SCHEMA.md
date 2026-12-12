@@ -44,6 +44,14 @@ Alembic revision `0003_candidate_profiles` adds structured candidate-profile per
   - Never stores API keys, prompts, raw AI responses, or resume text.
 - **RLS & grants**: Both tables have `ENABLE` + `FORCE ROW LEVEL SECURITY` scoped to `(SELECT auth.uid()) = user_id` with least-privilege `rolefit_runtime` grants (`SELECT, INSERT, UPDATE, DELETE` on `candidate_profiles`; `SELECT, INSERT` on `ai_usage_logs`).
 
+### `0004_job_analysis` (`public.target_jobs`, `public.job_requirements`, `public.analyses`)
+Alembic revision `0004_job_analysis` adds target-job persistence, grounded job requirements, and immutable RoleFit analysis snapshots:
+
+- **`public.target_jobs`**: `id`, `user_id` (FK `auth.users.id` cascade), `role_title` (2–200 chars), `company_name`, `location`, `job_description`, `description_checksum`, `created_at`, `updated_at`.
+- **`public.job_requirements`**: `id`, `user_id`, `target_job_id` (FK cascade), `schema_version`, `requirements_data` (`JSONB`), `provider`, `model`, `prompt_version`, `source_checksum`, `warnings` (`JSONB`), `created_at`, `updated_at`.
+- **`public.analyses`**: `id`, `user_id`, `resume_id` (FK cascade), `candidate_profile_id` (FK cascade), `target_job_id` (FK cascade), `job_requirements_id` (FK cascade), `candidate_profile_snapshot` (`JSONB`), `source_fingerprint`, `analysis_status`, `matching_version`, `scoring_version`, `component_scores` (`JSONB`), `default_weights` (`JSONB`), `effective_weights` (`JSONB`), `overall_score` (`FLOAT`, nullable), `interpretation`, `assessment_coverage` (`JSONB`), `match_results` (`JSONB`), `gap_analysis` (`JSONB`), `improvement_opportunities` (`JSONB`), `warnings` (`JSONB`), `created_at`, `updated_at`.
+- **RLS & grants**: All three tables have `ENABLE` + `FORCE ROW LEVEL SECURITY` scoped to `(SELECT auth.uid()) = user_id`, `rolefit_runtime` `SELECT, INSERT, UPDATE, DELETE` grants, and `UPDATE` triggers.
+
 ## Planned entities
 
 | Entity | Proposed role and relationships |

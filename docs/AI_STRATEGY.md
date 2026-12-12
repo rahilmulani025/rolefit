@@ -13,7 +13,10 @@ AI capabilities are implemented server-side starting in Milestone 4.
 
 ## Structured generation and prompt versioning
 
-- Prompts are version-controlled under `backend/app/ai/prompts/` (initial template: `candidate_profile_extraction_v1`).
+- Prompts are version-controlled under `backend/app/ai/prompts/`:
+  - `candidate_profile_extraction_v1` (M4)
+  - `job_description_extraction_v1` (M5 — extracts grounded required/preferred/contextual requirements with `alternatives` and never infers `min_years` unless stated)
+  - `candidate_job_matching_v1` (M5 — bounded semantic matching for requirements unresolved by deterministic exact/alias/fuzzy rules; all semantic excerpts are validated against candidate records)
 - Both adapters pass the target JSON schema (`CandidateProfileData`, `SCHEMA_VERSION="1.0"`) in system instructions and enforce JSON output mode (`response_format={"type": "json_object"}` on Groq, `response_mime_type="application/json"` on Gemini), followed by strict Pydantic `model_validate_json` validation on the server.
 - Every persisted `CandidateProfile` and `AIUsageLog` records the `provider`, `model`, `prompt_version`, and `schema_version` (with nullable `input_tokens`/`output_tokens` when unavailable).
 

@@ -45,7 +45,7 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
       { href: "/resumes", label: "My Resumes", icon: FileText },
-      { href: "/analysis/new", label: "Job Analysis", icon: Briefcase },
+      { href: "/analysis", label: "Job Analysis", icon: Briefcase },
     ],
   },
   {

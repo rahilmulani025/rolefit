@@ -35,6 +35,7 @@ import {
   isResumeSelectable,
   type Resume,
 } from "@/services/resumes";
+import { type AnalysisSummaryItem } from "@/services/analyses";
 
 const nextSteps = [
   {
@@ -66,14 +67,21 @@ export function DashboardView({
   resumeTotal,
   recentResumes,
   resumesUnavailable,
+  analysisTotal,
+  recentAnalyses,
+  analysesUnavailable,
 }: {
   name: string | null;
   profileUnavailable: boolean;
   resumeTotal: number;
   recentResumes: Resume[];
   resumesUnavailable: boolean;
+  analysisTotal: number;
+  recentAnalyses: AnalysisSummaryItem[];
+  analysesUnavailable: boolean;
 }) {
   const [sampleOpen, setSampleOpen] = useState(false);
+  const latestAnalysis = recentAnalyses[0] ?? null;
 
   return (
     <div className="space-y-8">
@@ -162,19 +170,35 @@ export function DashboardView({
                 <Briefcase className="size-4 text-teal" aria-hidden="true" />
                 <span>Job analysis summary</span>
               </CardTitle>
-              <Badge tone="neutral">Planned</Badge>
+              <Badge tone={analysisTotal > 0 ? "teal" : "neutral"}>
+                {analysesUnavailable ? "Unavailable" : `${analysisTotal} completed`}
+              </Badge>
             </div>
             <CardDescription>
-              Analysis history will appear once scoring is available.
+              {latestAnalysis
+                ? `Latest: ${latestAnalysis.role_title}${
+                    latestAnalysis.overall_score !== null
+                      ? ` (${latestAnalysis.overall_score.toFixed(1)}/100)`
+                      : ""
+                  }`
+                : "Compare a confirmed candidate profile with a target job description."}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex items-center justify-between gap-2 pt-0">
-            <span className="text-xs text-muted">Scoring activates in M5</span>
+            <span className="text-xs text-muted">
+              {analysisTotal > 0 ? (
+                <Link href="/analysis" className="hover:underline">
+                  View history
+                </Link>
+              ) : (
+                "Deterministic RoleFit Score"
+              )}
+            </span>
             <Link
-              href="/analysis/new"
+              href={latestAnalysis ? `/analysis/${latestAnalysis.id}` : "/analysis/new"}
               className="text-xs font-semibold text-navy hover:underline"
             >
-              New analysis →
+              {latestAnalysis ? "Latest results →" : "New analysis →"}
             </Link>
           </CardContent>
         </Card>

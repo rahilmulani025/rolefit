@@ -7,13 +7,16 @@ import {
   Eye,
   FileText,
   HelpCircle,
+  Loader2,
   Plus,
+  ShieldCheck,
+  X,
 } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -35,7 +38,6 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { StepIndicator, type StepItem } from "@/components/ui/progress-indicator";
-import { Select } from "@/components/ui/select";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -46,8 +48,11 @@ import { ResumeStatusBadge } from "@/features/resumes/resume-status-badge";
 import { ResumeUploadPanel } from "@/features/resumes/resume-upload-panel";
 import { ApiError } from "@/lib/api-client";
 import { getClientAccessToken } from "@/lib/auth/session-token";
+import { createAnalysis, formatAnalysisError } from "@/services/analyses";
 import {
+  getAICapabilities,
   getCandidateProfileForResume,
+  type AICapabilityStatus,
   type CandidateProfile,
 } from "@/services/candidate-profiles";
 import {
@@ -63,52 +68,53 @@ import {
 } from "@/services/resumes";
 
 const workflowSteps: StepItem[] = [
-  { id: "resume", label: "Resume", description: "Choose or upload" },
+  { id: "resume", label: "Resume & profile", description: "Select confirmed" },
   { id: "role", label: "Target role", description: "Title & company" },
   { id: "jd", label: "Job description", description: "Paste posting" },
-  { id: "review", label: "Review", description: "Confirm details" },
-];
-
-const experienceOptions = [
-  { value: "student", label: "Student / Internship seeker" },
-  { value: "graduate", label: "Fresh graduate / Entry-level" },
-  { value: "early", label: "Early career (1–3 years)" },
-  { value: "experienced", label: "Mid-level or senior" },
+  { id: "review", label: "Review & analyze", description: "Consent & run" },
 ];
 
 function NewAnalysisContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialResumeId = searchParams.get("resumeId") ?? "";
 
   const [stepIndex, setStepIndex] = useState(0);
 
-  // Persisted resumes state
+  // Persisted resumes & profile state
   const [resumes, setResumes] = useState<Resume[]>([]);
   const [loadingResumes, setLoadingResumes] = useState(true);
   const [resumesLoadError, setResumesLoadError] = useState<string | null>(null);
   const [selectedResumeId, setSelectedResumeId] = useState<string>(initialResumeId);
   const [selectedProfile, setSelectedProfile] = useState<CandidateProfile | null>(null);
+  const [capabilities, setCapabilities] = useState<AICapabilityStatus | null>(null);
   const [showInlineUpload, setShowInlineUpload] = useState(false);
   const [validatingResume, setValidatingResume] = useState(false);
 
   // Form state preserved across all steps
   const [targetRole, setTargetRole] = useState("");
   const [companyName, setCompanyName] = useState("");
-  const [experienceLevel, setExperienceLevel] = useState("graduate");
+  const [location, setLocation] = useState("");
   const [jobDescription, setJobDescription] = useState("");
+  const [consentExternalAi, setConsentExternalAi] = useState(false);
 
   // Validation & submission state
   const [stepError, setStepError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [integrationPendingNotice, setIntegrationPendingNotice] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
 
   const loadPersistedResumes = useCallback(async () => {
     setLoadingResumes(true);
     setResumesLoadError(null);
     try {
       const token = await getClientAccessToken();
-      const data = await listResumes(token, { limit: 50, offset: 0 });
+      const [data, caps] = await Promise.all([
+        listResumes(token, { limit: 50, offset: 0 }),
+        getAICapabilities(token),
+      ]);
       setResumes(data.items);
+      setCapabilities(caps);
       if (initialResumeId && data.items.some((r) => r.id === initialResumeId)) {
         setSelectedResumeId(initialResumeId);
       }
@@ -122,10 +128,16 @@ function NewAnalysisContent() {
   useEffect(() => {
     const controller = new AbortController();
     void getClientAccessToken()
-      .then((token) => listResumes(token, { limit: 50, offset: 0 }, controller.signal))
-      .then((data) => {
+      .then((token) =>
+        Promise.all([
+          listResumes(token, { limit: 50, offset: 0 }, controller.signal),
+          getAICapabilities(token, controller.signal),
+        ]),
+      )
+      .then(([data, caps]) => {
         if (controller.signal.aborted) return;
         setResumes(data.items);
+        setCapabilities(caps);
         if (initialResumeId && data.items.some((r) => r.id === initialResumeId)) {
           setSelectedResumeId(initialResumeId);
         }
@@ -140,6 +152,25 @@ function NewAnalysisContent() {
       });
     return () => controller.abort();
   }, [initialResumeId]);
+
+  // Fetch candidate profile status whenever selectedResumeId changes
+  useEffect(() => {
+    if (!selectedResumeId) return;
+    const controller = new AbortController();
+    void getClientAccessToken()
+      .then((token) =>
+        getCandidateProfileForResume(token, selectedResumeId, controller.signal).catch(
+          (err: unknown) => {
+            if (err instanceof ApiError && err.status === 404) return null;
+            return null;
+          },
+        ),
+      )
+      .then((profile) => {
+        if (!controller.signal.aborted) setSelectedProfile(profile);
+      });
+    return () => controller.abort();
+  }, [selectedResumeId]);
 
   const selectedResume = resumes.find((r) => r.id === selectedResumeId) ?? null;
 
@@ -157,15 +188,15 @@ function NewAnalysisContent() {
         getResumeExtraction(token, selectedResumeId),
         getCandidateProfileForResume(token, selectedResumeId).catch((err: unknown) => {
           if (err instanceof ApiError && err.status === 404) return null;
-          return null;
+          throw err;
         }),
       ]);
-      setSelectedProfile(candidateProfile);
       setResumes((prev) =>
         prev.some((r) => r.id === freshResume.id)
           ? prev.map((r) => (r.id === freshResume.id ? freshResume : r))
           : [freshResume, ...prev],
       );
+      setSelectedProfile(candidateProfile);
 
       if (!isResumeSelectable(freshResume)) {
         setStepError("This resume is not processed yet and cannot be used for analysis.");
@@ -173,7 +204,19 @@ function NewAnalysisContent() {
       }
       if (!isExtractionUsableForAnalysis(extraction)) {
         setStepError(
-          "No usable text was extracted from this resume (for example, an image-only PDF). Upload a text-based PDF or DOCX resume.",
+          "No usable text was extracted from this resume. Upload a text-based PDF or DOCX resume.",
+        );
+        return false;
+      }
+      if (!candidateProfile) {
+        setStepError(
+          "Generate and confirm an AI candidate profile on the resume details page before running analysis.",
+        );
+        return false;
+      }
+      if (candidateProfile.review_status !== "confirmed") {
+        setStepError(
+          "Review and confirm your candidate profile before running job analysis.",
         );
         return false;
       }
@@ -193,8 +236,8 @@ function NewAnalysisContent() {
       const ok = await validateAndAdvanceFromStep0();
       if (!ok) return;
     } else if (stepIndex === 1) {
-      if (!targetRole.trim()) {
-        setStepError("Enter the target job role title (for example, Junior Software Engineer).");
+      if (targetRole.trim().length < 2) {
+        setStepError("Enter the target job role title (at least 2 characters).");
         return;
       }
     } else if (stepIndex === 2) {
@@ -209,53 +252,90 @@ function NewAnalysisContent() {
         );
         return;
       }
+      if (trimmed.length > 32_000) {
+        setStepError("Job description exceeds the 32,000 character limit.");
+        return;
+      }
     }
 
-    setIntegrationPendingNotice(false);
+    setSubmitError(null);
     setStepIndex((prev) => Math.min(prev + 1, workflowSteps.length - 1));
   }
 
   function handleBack() {
     setStepError(null);
-    setIntegrationPendingNotice(false);
+    setSubmitError(null);
     setStepIndex((prev) => Math.max(prev - 1, 0));
   }
 
-  function handleRunAnalysis() {
+  async function handleRunAnalysis() {
+    if (isSubmitting || !selectedResumeId || !consentExternalAi) return;
+    setSubmitError(null);
     setIsSubmitting(true);
-    setIntegrationPendingNotice(false);
-    window.setTimeout(() => {
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      const token = await getClientAccessToken();
+      const created = await createAnalysis(
+        token,
+        {
+          resume_id: selectedResumeId,
+          role_title: targetRole.trim(),
+          company_name: companyName.trim() || undefined,
+          location: location.trim() || undefined,
+          job_description: jobDescription.trim(),
+          consent_external_ai: true,
+        },
+        controller.signal,
+      );
+      router.push(`/analysis/${created.id}`);
+    } catch (error) {
+      setSubmitError(formatAnalysisError(error));
+    } finally {
+      abortRef.current = null;
       setIsSubmitting(false);
-      setIntegrationPendingNotice(true);
-    }, 300);
+    }
   }
+
+  const providerLabel = capabilities?.primary_provider
+    ? capabilities.primary_provider.charAt(0).toUpperCase() +
+      capabilities.primary_provider.slice(1)
+    : "configured AI provider";
 
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="Job Analysis"
         title="Analyze a new job"
-        description="Select a processed resume, enter your target role, and paste the job description."
+        description="Select a confirmed candidate profile, enter your target role, and paste the job description."
         actions={
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button variant="outline" size="sm" leftIcon={<Eye className="size-4" />}>
-                Preview sample output
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-h-[85dvh] max-w-3xl overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>Sample RoleFit Analysis Output</DialogTitle>
-                <DialogDescription>
-                  Illustrative example showing the future results layout. Real analysis scores will
-                  be generated once Milestones 4–5 are connected.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="mt-4">
-                <AnalysisResultView analysis={ILLUSTRATIVE_SAMPLE_ANALYSIS} isSample />
-              </div>
-            </DialogContent>
-          </Dialog>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/analysis"
+              className={buttonClassName({ variant: "outline", size: "sm" })}
+            >
+              Analysis history
+            </Link>
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="ghost" size="sm" leftIcon={<Eye className="size-4" />}>
+                  Sample output
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-h-[85dvh] max-w-3xl overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle>Sample RoleFit Analysis Output</DialogTitle>
+                  <DialogDescription>
+                    Illustrative example data showing the alignment breakdown format.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="mt-4">
+                  <AnalysisResultView analysis={ILLUSTRATIVE_SAMPLE_ANALYSIS} isSample />
+                </div>
+              </DialogContent>
+            </Dialog>
+          </div>
         }
       />
 
@@ -263,9 +343,9 @@ function NewAnalysisContent() {
         steps={workflowSteps}
         currentStepIndex={stepIndex}
         onStepSelect={(targetIdx) => {
-          if (targetIdx <= stepIndex) {
+          if (targetIdx <= stepIndex && !isSubmitting) {
             setStepError(null);
-            setIntegrationPendingNotice(false);
+            setSubmitError(null);
             setStepIndex(targetIdx);
           }
         }}
@@ -277,7 +357,7 @@ function NewAnalysisContent() {
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <CardTitle>Step 1: Choose or upload a resume</CardTitle>
+                  <CardTitle>Step 1: Choose a resume with a confirmed profile</CardTitle>
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <button
@@ -289,7 +369,7 @@ function NewAnalysisContent() {
                       </button>
                     </TooltipTrigger>
                     <TooltipContent>
-                      Choose an existing processed resume or upload a new text-based PDF or DOCX.
+                      RoleFit matches job requirements against your confirmed candidate profile.
                     </TooltipContent>
                   </Tooltip>
                 </div>
@@ -303,7 +383,8 @@ function NewAnalysisContent() {
                 </Button>
               </div>
               <CardDescription>
-                Select one of your saved resumes below or upload a new document.
+                Select one of your processed resumes below. Only resumes with a confirmed
+                candidate profile can be analyzed.
               </CardDescription>
             </CardHeader>
 
@@ -315,6 +396,7 @@ function NewAnalysisContent() {
                     onUploaded={(created) => {
                       setResumes((prev) => [created, ...prev]);
                       setSelectedResumeId(created.id);
+                      setSelectedProfile(null);
                       setShowInlineUpload(false);
                       setStepError(null);
                     }}
@@ -342,7 +424,7 @@ function NewAnalysisContent() {
                 <EmptyState
                   icon={<FileText className="size-5" />}
                   title="No saved resumes yet"
-                  description="Upload a PDF or DOCX resume to use it in your job analysis."
+                  description="Upload a PDF or DOCX resume to generate your candidate profile and run job analysis."
                   action={
                     !showInlineUpload ? (
                       <Button
@@ -386,6 +468,7 @@ function NewAnalysisContent() {
                             disabled={!selectable}
                             onChange={() => {
                               setSelectedResumeId(resume.id);
+                              setSelectedProfile(null);
                               setStepError(null);
                             }}
                             className="mt-1 size-4 accent-navy"
@@ -397,6 +480,12 @@ function NewAnalysisContent() {
                               </span>
                               <Badge tone="teal">{ext}</Badge>
                               <ResumeStatusBadge status={resume.processing_status} />
+                              {isSelected &&
+                                (selectedProfile ? (
+                                  <ReviewStatusBadge status={selectedProfile.review_status} />
+                                ) : (
+                                  <Badge tone="warning">Profile needed</Badge>
+                                ))}
                             </div>
                             <p className="mt-0.5 truncate text-xs text-muted">
                               {resume.original_filename} · {formatResumeFileSize(resume.file_size)}
@@ -405,15 +494,41 @@ function NewAnalysisContent() {
                         </div>
 
                         <Link
-                          href={`/resumes/${resume.id}`}
+                          href={
+                            isSelected && selectedProfile
+                              ? `/resumes/${resume.id}/profile`
+                              : `/resumes/${resume.id}`
+                          }
                           className="shrink-0 self-end text-xs font-medium text-navy hover:underline sm:self-center"
                         >
-                          Review →
+                          {isSelected && selectedProfile
+                            ? "Review profile →"
+                            : "Open details →"}
                         </Link>
                       </label>
                     );
                   })}
                 </fieldset>
+              )}
+
+              {selectedResume && (!selectedProfile || selectedProfile.review_status !== "confirmed") && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning-soft/50 px-4 py-3 text-xs text-ink">
+                  <span>
+                    {!selectedProfile
+                      ? "Generate and confirm a candidate profile for this resume before running analysis."
+                      : "Your candidate profile is not confirmed yet. Review and confirm it to continue."}
+                  </span>
+                  <Link
+                    href={
+                      selectedProfile
+                        ? `/resumes/${selectedResume.id}/profile`
+                        : `/resumes/${selectedResume.id}`
+                    }
+                    className="font-semibold text-navy underline underline-offset-4 hover:no-underline"
+                  >
+                    {selectedProfile ? "Confirm profile →" : "Generate profile →"}
+                  </Link>
+                </div>
               )}
 
               {stepError && <ErrorState title="Cannot continue" description={stepError} />}
@@ -426,14 +541,14 @@ function NewAnalysisContent() {
             <CardHeader>
               <CardTitle>Step 2: Enter target job role</CardTitle>
               <CardDescription>
-                Tell us the exact title from the job posting so we can frame expectations
+                Tell us the exact title from the job posting so we can frame requirements
                 accurately.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <Input
                 label="Target job role"
-                placeholder="e.g., Junior Frontend Developer, Data Analyst Intern"
+                placeholder="e.g., Junior Backend Engineer, Data Analyst Intern"
                 hint="Use the role title shown on the job listing."
                 value={targetRole}
                 onChange={(e) => {
@@ -448,16 +563,16 @@ function NewAnalysisContent() {
                 <Input
                   label="Company name (optional)"
                   placeholder="e.g., Acme Corp"
-                  hint="Optional. Helps label your analysis in your workspace."
+                  hint="Optional. Helps label your analysis in history."
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
                 />
-                <Select
-                  label="Career stage"
-                  options={experienceOptions}
-                  value={experienceLevel}
-                  onValueChange={setExperienceLevel}
-                  hint="Helps tailor guidance for students or recent graduates."
+                <Input
+                  label="Location (optional)"
+                  placeholder="e.g., Remote, Bangalore"
+                  hint="Optional."
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
                 />
               </div>
             </CardContent>
@@ -476,11 +591,12 @@ function NewAnalysisContent() {
             <CardContent className="space-y-4">
               <Textarea
                 label="Job description"
-                rows={8}
+                rows={9}
                 placeholder="Paste the full job posting here, including responsibilities and qualifications..."
-                hint="Tip: Including both required and preferred qualifications gives the clearest gap breakdown."
+                hint="40–32,000 characters. Including required and preferred qualifications gives the clearest gap breakdown."
                 value={jobDescription}
                 characterCount={jobDescription.length}
+                maxCharacters={32_000}
                 onChange={(e) => {
                   setJobDescription(e.target.value);
                   if (stepError) setStepError(null);
@@ -495,10 +611,10 @@ function NewAnalysisContent() {
         {stepIndex === 3 && (
           <>
             <CardHeader>
-              <CardTitle>Step 4: Review details</CardTitle>
+              <CardTitle>Step 4: Review and run analysis</CardTitle>
               <CardDescription>
-                Confirm your inputs before submitting. You can go back to any step without losing
-                your text.
+                Confirm your inputs and authorize AI requirement extraction. RoleFit calculates all
+                scores deterministically in Python.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -518,26 +634,8 @@ function NewAnalysisContent() {
                           )}
                         </Badge>
                       )}
-                      {selectedProfile ? (
-                        <ReviewStatusBadge status={selectedProfile.review_status} />
-                      ) : (
-                        <Badge tone="neutral">No AI profile yet</Badge>
-                      )}
+                      {selectedProfile && <ReviewStatusBadge status={selectedProfile.review_status} />}
                     </div>
-                    {selectedResume && (
-                      <Link
-                        href={
-                          selectedProfile
-                            ? `/resumes/${selectedResume.id}/profile`
-                            : `/resumes/${selectedResume.id}`
-                        }
-                        className="mt-1 inline-block text-xs font-medium text-teal hover:underline"
-                      >
-                        {selectedProfile
-                          ? "Review candidate profile →"
-                          : "Generate AI candidate profile →"}
-                      </Link>
-                    )}
                   </div>
                   <Button variant="ghost" size="sm" onClick={() => setStepIndex(0)}>
                     Edit
@@ -549,8 +647,8 @@ function NewAnalysisContent() {
                     <p className="text-xs font-medium text-muted">Target role</p>
                     <p className="mt-1 text-sm font-semibold text-navy">{targetRole}</p>
                     <p className="text-xs text-muted">
-                      {companyName.trim() ? companyName : "Company not specified"} ·{" "}
-                      {experienceOptions.find((opt) => opt.value === experienceLevel)?.label}
+                      {companyName.trim() ? companyName : "Company not specified"}
+                      {location.trim() ? ` · ${location}` : ""}
                     </p>
                   </div>
                   <Button variant="ghost" size="sm" onClick={() => setStepIndex(1)}>
@@ -574,12 +672,49 @@ function NewAnalysisContent() {
                 </div>
               </div>
 
-              {integrationPendingNotice && (
-                <ErrorState
-                  tone="warning"
-                  title="Job analysis & scoring activate in Milestones 4–5"
-                  description="Your persisted resume is selected and validated, but AI requirement parsing and RoleFit scoring are not connected yet. Milestone 3 does not generate simulated scores."
-                />
+              <div className="space-y-3 rounded-xl border border-line bg-surface p-4">
+                <div className="flex items-start gap-2.5 text-xs leading-relaxed text-muted">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-teal" aria-hidden="true" />
+                  <p>
+                    <strong className="font-semibold text-ink">External AI disclosure:</strong>{" "}
+                    Running this analysis sends the job description and your minimized confirmed
+                    candidate profile (no contact email or phone) to{" "}
+                    <strong className="font-semibold text-ink">{providerLabel}</strong> to extract
+                    requirements and resolve ambiguous matches. All RoleFit scores are computed
+                    deterministically by Python.
+                  </p>
+                </div>
+
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs text-ink">
+                  <input
+                    type="checkbox"
+                    checked={consentExternalAi}
+                    disabled={isSubmitting}
+                    onChange={(e) => setConsentExternalAi(e.target.checked)}
+                    className="mt-0.5 size-4 accent-navy"
+                  />
+                  <span>
+                    I confirm that the job description and my confirmed profile summary may be
+                    processed by {providerLabel} for this analysis.
+                  </span>
+                </label>
+              </div>
+
+              {isSubmitting && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="flex items-center gap-2.5 rounded-lg border border-teal/25 bg-teal-soft/50 px-4 py-3 text-xs font-medium text-navy"
+                >
+                  <Loader2 className="size-4 shrink-0 animate-spin text-teal" aria-hidden="true" />
+                  <span>
+                    Extracting job requirements, validating evidence, and computing RoleFit Score…
+                  </span>
+                </div>
+              )}
+
+              {submitError && (
+                <ErrorState title="Could not complete analysis" description={submitError} />
               )}
             </CardContent>
           </>
@@ -606,15 +741,24 @@ function NewAnalysisContent() {
             >
               Continue
             </Button>
+          ) : isSubmitting ? (
+            <Button
+              variant="outline"
+              size="md"
+              onClick={() => abortRef.current?.abort()}
+              leftIcon={<X className="size-4" />}
+            >
+              Cancel analysis
+            </Button>
           ) : (
             <Button
               variant="secondary"
               size="md"
-              loading={isSubmitting}
-              onClick={handleRunAnalysis}
+              disabled={!consentExternalAi}
+              onClick={() => void handleRunAnalysis()}
               leftIcon={<CheckCircle2 className="size-4" />}
             >
-              Run RoleFit analysis
+              Analyze resume
             </Button>
           )}
         </CardFooter>

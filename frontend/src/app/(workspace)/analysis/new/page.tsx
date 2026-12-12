@@ -41,9 +41,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AnalysisResultView } from "@/features/analysis/analysis-result-view";
 import { ILLUSTRATIVE_SAMPLE_ANALYSIS } from "@/features/analysis/sample-analysis";
+import { ReviewStatusBadge } from "@/features/candidate-profiles/candidate-profile-card";
 import { ResumeStatusBadge } from "@/features/resumes/resume-status-badge";
 import { ResumeUploadPanel } from "@/features/resumes/resume-upload-panel";
+import { ApiError } from "@/lib/api-client";
 import { getClientAccessToken } from "@/lib/auth/session-token";
+import {
+  getCandidateProfileForResume,
+  type CandidateProfile,
+} from "@/services/candidate-profiles";
 import {
   formatResumeError,
   formatResumeExtension,
@@ -81,6 +87,7 @@ function NewAnalysisContent() {
   const [loadingResumes, setLoadingResumes] = useState(true);
   const [resumesLoadError, setResumesLoadError] = useState<string | null>(null);
   const [selectedResumeId, setSelectedResumeId] = useState<string>(initialResumeId);
+  const [selectedProfile, setSelectedProfile] = useState<CandidateProfile | null>(null);
   const [showInlineUpload, setShowInlineUpload] = useState(false);
   const [validatingResume, setValidatingResume] = useState(false);
 
@@ -145,10 +152,15 @@ function NewAnalysisContent() {
     setValidatingResume(true);
     try {
       const token = await getClientAccessToken();
-      const [freshResume, extraction] = await Promise.all([
+      const [freshResume, extraction, candidateProfile] = await Promise.all([
         getResume(token, selectedResumeId),
         getResumeExtraction(token, selectedResumeId),
+        getCandidateProfileForResume(token, selectedResumeId).catch((err: unknown) => {
+          if (err instanceof ApiError && err.status === 404) return null;
+          return null;
+        }),
       ]);
+      setSelectedProfile(candidateProfile);
       setResumes((prev) =>
         prev.some((r) => r.id === freshResume.id)
           ? prev.map((r) => (r.id === freshResume.id ? freshResume : r))
@@ -493,7 +505,7 @@ function NewAnalysisContent() {
               <div className="divide-y divide-line rounded-xl border border-line bg-canvas/60">
                 <div className="flex flex-wrap items-center justify-between gap-2 p-4">
                   <div>
-                    <p className="text-xs font-medium text-muted">Resume document</p>
+                    <p className="text-xs font-medium text-muted">Resume & candidate profile</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2">
                       <p className="text-sm font-semibold text-navy">
                         {selectedResume?.display_name ?? "None selected"}
@@ -506,7 +518,26 @@ function NewAnalysisContent() {
                           )}
                         </Badge>
                       )}
+                      {selectedProfile ? (
+                        <ReviewStatusBadge status={selectedProfile.review_status} />
+                      ) : (
+                        <Badge tone="neutral">No AI profile yet</Badge>
+                      )}
                     </div>
+                    {selectedResume && (
+                      <Link
+                        href={
+                          selectedProfile
+                            ? `/resumes/${selectedResume.id}/profile`
+                            : `/resumes/${selectedResume.id}`
+                        }
+                        className="mt-1 inline-block text-xs font-medium text-teal hover:underline"
+                      >
+                        {selectedProfile
+                          ? "Review candidate profile →"
+                          : "Generate AI candidate profile →"}
+                      </Link>
+                    )}
                   </div>
                   <Button variant="ghost" size="sm" onClick={() => setStepIndex(0)}>
                     Edit

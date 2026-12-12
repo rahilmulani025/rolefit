@@ -28,11 +28,26 @@ Alembic revision `0002_resumes` adds resume persistence and extraction storage:
 - **RLS & grants**: Both tables have `ENABLE` + `FORCE ROW LEVEL SECURITY` scoped to `(SELECT auth.uid()) = user_id` for `SELECT`, `INSERT`, `UPDATE`, and `DELETE`, with narrow grants to `rolefit_runtime`.
 - **Storage policies**: Adds `rolefit_resume_insert_own` and `rolefit_resume_delete_own` on `storage.objects` for `TO authenticated` scoped to `bucket_id = 'resumes'` and `(storage.foldername(name))[1] = (SELECT auth.uid()::text)`.
 
+### `0003_candidate_profiles` (`public.candidate_profiles` and `public.ai_usage_logs`)
+Alembic revision `0003_candidate_profiles` adds structured candidate-profile persistence and redacted AI usage tracking:
+
+- **`public.candidate_profiles`**:
+  - `id` (`UUID`, PK), `user_id` (`UUID`, FK `auth.users.id` `ON DELETE CASCADE`, indexed).
+  - `resume_id` (`UUID`, unique FK `public.resumes.id` `ON DELETE CASCADE`).
+  - `schema_version` (`VARCHAR(20)`), `profile_data` (`JSONB` active/reviewed profile), `original_ai_profile_data` (`JSONB` immutable AI snapshot), `pending_ai_profile_data` (`JSONB`, nullable staged regeneration draft).
+  - `review_status` (`needs_review`, `corrected`, `confirmed`), `generation_status` (`completed`, `completed_with_warnings`, `failed`).
+  - `provider` (`VARCHAR(32)`), `model` (`VARCHAR(100)`), `prompt_version` (`VARCHAR(64)`), `source_checksum` (`VARCHAR(64)`).
+  - `created_at`, `updated_at` (`TIMESTAMPTZ`, updated via trigger), `confirmed_at` (`TIMESTAMPTZ`, nullable).
+- **`public.ai_usage_logs`**:
+  - `id` (`UUID`, PK), `user_id` (`UUID`, FK `auth.users.id` `ON DELETE CASCADE`, indexed with `created_at`).
+  - `operation_type`, `provider`, `model`, `prompt_version`, `request_status` (`succeeded`, `failed`), nullable `input_tokens`/`output_tokens`, `latency_ms`, `retry_count`, nullable `error_category`, `created_at`.
+  - Never stores API keys, prompts, raw AI responses, or resume text.
+- **RLS & grants**: Both tables have `ENABLE` + `FORCE ROW LEVEL SECURITY` scoped to `(SELECT auth.uid()) = user_id` with least-privilege `rolefit_runtime` grants (`SELECT, INSERT, UPDATE, DELETE` on `candidate_profiles`; `SELECT, INSERT` on `ai_usage_logs`).
+
 ## Planned entities
 
 | Entity | Proposed role and relationships |
 | --- | --- |
-| Candidate profile version | Structured snapshot derived from a resume, including AI/schema version, evidence references, and review state (M4). |
 | Target job | Owned role and original job description with one or more versions of extracted requirements (M5). |
 | RoleFit analysis | Links one candidate snapshot and job requirement snapshot. Records rubric version, score breakdown, match evidence, and gap categories (M5). |
 | Resume suggestion | Links an analysis to proposed wording, original evidence, and a review decision or candidate edit (M6). |

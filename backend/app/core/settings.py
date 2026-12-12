@@ -3,13 +3,14 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr, ValidationInfo, field_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 
 Environment = Literal["development", "test", "staging", "production"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+AIProviderName = Literal["groq", "gemini"]
 
 
 class Settings(BaseSettings):
@@ -27,6 +28,19 @@ class Settings(BaseSettings):
     supabase_publishable_key: SecretStr | None = None
     database_url: SecretStr | None = None
     migration_database_url: SecretStr | None = None
+
+    # AI provider configuration (backend-only)
+    ai_provider: AIProviderName | None = "groq"
+    ai_fallback_provider: AIProviderName | None = "gemini"
+    ai_fallback_enabled: bool = False
+    groq_api_key: SecretStr | None = None
+    groq_model: str | None = None
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str | None = None
+    ai_timeout_seconds: int = Field(default=60, ge=5, le=180)
+    ai_max_retries: int = Field(default=2, ge=0, le=5)
+    ai_max_input_chars: int = Field(default=32_000, ge=1000, le=120_000)
+    ai_max_output_tokens: int = Field(default=4096, ge=256, le=16_384)
 
     @field_validator("supabase_url")
     @classmethod

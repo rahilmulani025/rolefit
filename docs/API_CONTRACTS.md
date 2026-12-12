@@ -114,6 +114,24 @@ All `/api/v1/resumes` endpoints require `Authorization: Bearer <Supabase access 
 }
 ```
 
+## M4 AI capability and candidate profile endpoints
+
+All M4 endpoints require `Authorization: Bearer <Supabase access token>`, enforce user ownership, and return `Cache-Control: private, no-store`.
+
+| Method and path | Request / Notes | Success response |
+| --- | --- | --- |
+| `GET /api/v1/ai/capabilities` | Safe availability check (no credentials exposed) | `200 {"available": true, "primary_provider": "groq", "fallback_available": false, "fallback_provider": null}` |
+| `POST /api/v1/resumes/{resume_id}/candidate-profile/generate` | JSON `{"consent_external_ai": true, "allow_fallback": false}` (returns cached profile if checksum/schema/prompt/model match) | `200 CandidateProfileResponse` |
+| `GET /api/v1/resumes/{resume_id}/candidate-profile` | Retrieve generated profile for resume | `200 CandidateProfileResponse` or `404 candidate_profile_not_found` |
+| `GET /api/v1/candidate-profiles/{profile_id}` | Retrieve profile by ID | `200 CandidateProfileResponse` |
+| `PATCH /api/v1/candidate-profiles/{profile_id}` | JSON `{"profile_data": CandidateProfileData}`; sets `review_status = "corrected"` | `200 CandidateProfileResponse` |
+| `POST /api/v1/candidate-profiles/{profile_id}/confirm` | Marks profile `review_status = "confirmed"` with `confirmed_at` | `200 CandidateProfileResponse` |
+| `POST /api/v1/candidate-profiles/{profile_id}/regenerate` | Forces fresh AI extraction; preserves reviewed `profile_data` in `pending_ai_profile_data` | `200 CandidateProfileResponse` |
+| `POST /api/v1/candidate-profiles/{profile_id}/accept-regeneration` | Promotes `pending_ai_profile_data` to active `profile_data` | `200 CandidateProfileResponse` |
+
+### AI error codes
+- `422 ai_consent_required`, `422 unusable_resume_extraction`, `422 ai_input_too_large`, `409 generation_in_progress`, `429 ai_rate_limited`, `504 ai_timeout`, `502 ai_invalid_response`, `503 ai_not_configured`, `503 ai_invalid_credentials`, `503 ai_model_unavailable`, `503 ai_provider_unavailable`.
+
 ## Planned endpoints
 
 The paths below are proposals for their respective milestones.

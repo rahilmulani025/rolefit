@@ -18,9 +18,9 @@ SQLAlchemy uses a bounded Psycopg connection pool. Each profile transaction sets
 
 Storage uses a private `resumes` bucket configured in the Supabase dashboard. Migration `0001_profiles` supplies the owner-scoped read policy, and migration `0002_resumes` adds owner-scoped insert and delete policies on `storage.objects`. FastAPI authorizes Storage operations using the verified user's bearer token and generates short-lived signed URLs (`120s` TTL) for downloads. Original uploads are preserved under `<user_id>/<resume_id>/original.<ext>`, and `public.resumes` / `public.resume_extractions` persist metadata and deterministic extraction outputs. See [Supabase setup guide](SUPABASE_SETUP.md) and [API contracts](API_CONTRACTS.md).
 
-## Planned AI integration
+## AI integration (M4)
 
-Backend services will call a provider interface with Groq and Gemini adapters. Provider-specific credentials, prompts, timeouts, and fallback policies stay on the server. The application validates provider output against Pydantic schemas and candidate evidence before making it available to users. Deterministic scoring remains in application code. See [AI strategy](AI_STRATEGY.md).
+Backend services call a provider-independent `AIService` (`backend/app/ai/`) with `GroqProvider` (`openai/gpt-oss-120b`) and `GeminiProvider` (`gemini-3.5-flash`) adapters. Provider-specific credentials, versioned prompts (`candidate_profile_extraction_v1`), bounded retries, timeouts, and opt-in fallback stay on the server. `prepare_resume_for_ai` excludes contact sections and scrubs emails/phones before transmission. `validate_and_ground_profile` validates structured Pydantic output and source evidence against the resume text before persisting `public.candidate_profiles` and redacted `public.ai_usage_logs` (without holding database transactions open during external AI calls). Deterministic scoring remains in application code for M5. See [AI strategy](AI_STRATEGY.md).
 
 ## Planned document processing
 

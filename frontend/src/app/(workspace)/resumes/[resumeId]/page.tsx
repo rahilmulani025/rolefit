@@ -21,6 +21,7 @@ import { SkeletonCard } from "@/components/ui/skeleton";
 import { DeleteResumeDialog, RenameResumeDialog } from "@/features/resumes/resume-dialogs";
 import { ResumeExtractionViewer } from "@/features/resumes/resume-extraction-viewer";
 import { ResumeStatusBadge } from "@/features/resumes/resume-status-badge";
+import { CandidateProfileCard } from "@/features/candidate-profiles/candidate-profile-card";
 import { getClientAccessToken } from "@/lib/auth/session-token";
 import {
   formatResumeError,
@@ -283,6 +284,8 @@ export default function ResumeDetailPage() {
       )}
 
       {extraction && <ResumeExtractionViewer extraction={extraction} />}
+
+      <CandidateProfileCard resumeId={resume.id} usableForAI={usableForAnalysis} />
 
       <RenameResumeDialog
         resume={resume}

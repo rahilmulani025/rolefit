@@ -1,7 +1,9 @@
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from sqlalchemy.orm import sessionmaker
 from starlette.middleware.cors import CORSMiddleware
 
@@ -10,6 +12,8 @@ from app.core.database import make_engine
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging, logger
 from app.core.settings import Settings, get_settings
+
+_SAFE_REQ_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
 def create_app(settings: Settings | None = None) -> CORSMiddleware:
@@ -41,6 +45,20 @@ def create_app(settings: Settings | None = None) -> CORSMiddleware:
     api.add_api_route("/health", health, methods=["GET"], tags=["system"], summary="Service health")
     api.include_router(create_router(settings))
     register_error_handlers(api)
+
+    @api.middleware("http")
+    async def security_and_request_id_middleware(request: Request, call_next) -> Response:
+        incoming_id = request.headers.get("X-Request-ID", "").strip()
+        req_id = incoming_id if _SAFE_REQ_ID_RE.match(incoming_id) else uuid4().hex[:16]
+        request.state.request_id = req_id
+        response = await call_next(request)
+        response.headers.setdefault("X-Request-ID", req_id)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), geolocation=()")
+        return response
+
     logger.info("Configured %s API for %s", APP_NAME, settings.app_env)
 
     return CORSMiddleware(

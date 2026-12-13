@@ -37,6 +37,53 @@ def _parse_wav_duration(data: bytes) -> float | None:
     return None
 
 
+def _parse_ogg_opus_duration(data: bytes) -> float | None:
+    if b"OpusHead" not in data[:256]:
+        return None
+    last_idx = data.rfind(b"OggS")
+    if last_idx < 0 or last_idx + 14 > len(data):
+        return None
+    granule = struct.unpack_from("<q", data, last_idx + 6)[0]
+    if granule <= 0:
+        return None
+    return round(granule / 48000.0, 2)
+
+
+def _parse_mp4_duration(data: bytes) -> float | None:
+    def _find_box(start: int, end: int, target: bytes) -> tuple[int, int] | None:
+        pos = start
+        steps = 0
+        while pos + 8 <= end and steps < 256:
+            steps += 1
+            size = struct.unpack_from(">I", data, pos)[0]
+            box_type = data[pos + 4 : pos + 8]
+            if size < 8:
+                break
+            box_end = min(end, pos + size)
+            if box_type == target:
+                return pos + 8, box_end
+            pos = box_end
+        return None
+
+    moov = _find_box(0, len(data), b"moov")
+    if moov is None:
+        return None
+    mvhd = _find_box(moov[0], moov[1], b"mvhd")
+    if mvhd is None or mvhd[0] + 20 > mvhd[1]:
+        return None
+    version = data[mvhd[0]]
+    if version == 0 and mvhd[0] + 20 <= mvhd[1]:
+        timescale, duration = struct.unpack_from(">II", data, mvhd[0] + 12)
+    elif version == 1 and mvhd[0] + 32 <= mvhd[1]:
+        timescale = struct.unpack_from(">I", data, mvhd[0] + 20)[0]
+        duration = struct.unpack_from(">Q", data, mvhd[0] + 24)[0]
+    else:
+        return None
+    if timescale <= 0 or duration <= 0:
+        return None
+    return round(duration / timescale, 2)
+
+
 def _detect_audio_container(data: bytes) -> tuple[str, str]:
     if len(data) < 16:
         raise ApiError(400, "empty_or_invalid_audio", "Audio recording is empty or incomplete.")
@@ -76,7 +123,13 @@ def validate_audio_upload(
         )
 
     detected_format, content_type = _detect_audio_container(data)
-    parsed_duration = _parse_wav_duration(data) if detected_format == "wav" else None
+    parsed_duration: float | None = None
+    if detected_format == "wav":
+        parsed_duration = _parse_wav_duration(data)
+    elif detected_format == "ogg":
+        parsed_duration = _parse_ogg_opus_duration(data)
+    elif detected_format == "mp4":
+        parsed_duration = _parse_mp4_duration(data)
     effective_duration = parsed_duration if parsed_duration is not None else client_duration_seconds
 
     if effective_duration is not None and effective_duration > max_duration_seconds:

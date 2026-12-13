@@ -23,6 +23,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build
 
   backend:
@@ -39,4 +40,5 @@ jobs:
           cache-dependency-glob: backend/uv.lock
       - run: uv sync --locked
       - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync ruff format --check .
       - run: uv run --no-sync pytest

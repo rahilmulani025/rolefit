@@ -1,5 +1,10 @@
 # RoleFit Deployment Guide
 
+## Deployed Backend Service (Render)
+- **Service:** `rolefit-api` (`srv-dcf6on0473hc739ktsfg`, Blueprint `exs-dcf6nu8473hc739krmdg`)
+- **Backend URL:** `https://rolefit-api-lo8j.onrender.com`
+- **Database TLS:** Uses restricted `rolefit_runtime` `DATABASE_URL` with `sslmode=verify-full` and bundled public Supabase Root CA (`backend/app/certs/supabase-ca.crt`) for Linux container portability.
+
 ## Recommended Architecture (Pending Owner Approval)
 - **Frontend:** Vercel (Next.js App Router, `frontend/`)
 - **Backend:** Render or Railway (Dockerized FastAPI, `backend/Dockerfile`)

@@ -3,6 +3,7 @@ services:
     name: rolefit-api
     runtime: docker
     plan: free
+    region: singapore
     rootDir: backend
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health

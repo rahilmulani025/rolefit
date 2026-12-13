@@ -8,6 +8,13 @@ _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE_RE = re.compile(
     r"(?<!\d)(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)?\d{3,4}[\s.-]?\d{4}(?!\d)"
 )
+_EMPLOYMENT_YEARS_RE = re.compile(
+    r"^[^|\r\n]+\|[^|\r\n]+\|[ \t]*((?:19|20)\d{2}[ \t]*[-–—][ \t]*(?:19|20)\d{2})[ \t]*\r?$",
+    re.MULTILINE,
+)
+_CONTACT_LABEL_RE = re.compile(
+    r"\b(?:phone|telephone|tel|mobile|contact|fax)\s*[:|]", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)
@@ -17,10 +24,21 @@ class PreparedResumeInput:
     valid_section_ids: set[str]
 
 
-def _scrub_contact_pii(text: str) -> str:
+def _scrub_contact_pii(text: str, *, preserve_employment_years: bool = False) -> str:
     scrubbed = _EMAIL_RE.sub("[EMAIL_REDACTED]", text)
-    scrubbed = _PHONE_RE.sub("[PHONE_REDACTED]", scrubbed)
-    return scrubbed
+    if not preserve_employment_years:
+        return _PHONE_RE.sub("[PHONE_REDACTED]", scrubbed)
+
+    # A trailing year range in a role | employer | dates line can resemble a phone number.
+    employment_years = {
+        match.span(1)
+        for match in _EMPLOYMENT_YEARS_RE.finditer(scrubbed)
+        if not _CONTACT_LABEL_RE.search(match.group(0))
+    }
+    return _PHONE_RE.sub(
+        lambda match: match.group(0) if match.span() in employment_years else "[PHONE_REDACTED]",
+        scrubbed,
+    )
 
 
 def prepare_resume_for_ai(
@@ -42,7 +60,10 @@ def prepare_resume_for_ai(
                 # Exclude personal contact section from external AI transmission.
                 continue
 
-            cleaned_content = _scrub_contact_pii(sec.content).strip()
+            cleaned_content = _scrub_contact_pii(
+                sec.content,
+                preserve_employment_years=sec.section_type in {"work_experience", "internships"},
+            ).strip()
             if not cleaned_content:
                 continue
 

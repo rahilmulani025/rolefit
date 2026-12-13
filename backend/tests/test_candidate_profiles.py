@@ -34,6 +34,7 @@ from app.core.auth import AuthenticatedUser, require_user
 from app.core.database import get_db
 from app.core.settings import Settings
 from app.main import create_app
+from app.schemas.resume import DetectedSection
 from app.services import candidate_profile_service as cp_service
 
 USER_A = UUID("d9b60b49-91da-46c0-b323-7c765c8d342a")
@@ -339,6 +340,41 @@ def test_privacy_filtering_and_input_size_limits() -> None:
     with pytest.raises(AIProviderError) as exc:
         prepare_resume_for_ai(normalized_text="...", detected_sections=sections, max_input_chars=10)
     assert exc.value.code == "ai_input_too_large"
+
+
+def test_resume_privacy_keeps_structured_employment_years_but_redacts_phone_numbers() -> None:
+    sections = [
+        DetectedSection(
+            section_type="work_experience",
+            content=(
+                "Backend Engineer | Fictional Library Lab | 2023-2025\n"
+                "Maintained catalogue endpoints.\n"
+                "Reception | Phone: | 2024-2026\n"
+                "For a reference call +1 (555) 123-4567."
+            ),
+            char_start=0,
+            char_end=180,
+            confidence=0.95,
+        ).model_dump(),
+        DetectedSection(
+            section_type="unclassified",
+            content="Short number: 2021-2022",
+            char_start=181,
+            char_end=204,
+            confidence=0.4,
+        ).model_dump(),
+    ]
+
+    prepared = prepare_resume_for_ai(
+        normalized_text="", detected_sections=sections, max_input_chars=5000
+    )
+
+    for text in (prepared.prompt_text, prepared.grounding_corpus):
+        assert "Backend Engineer | Fictional Library Lab | 2023-2025" in text
+        assert "2024-2026" not in text
+        assert "123-4567" not in text
+        assert "2021-2022" not in text
+        assert text.count("[PHONE_REDACTED]") == 3
 
 
 def test_evidence_grounding_removes_unsupported_claims() -> None:

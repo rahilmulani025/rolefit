@@ -22,7 +22,6 @@ from app.models.interview import (
 from app.repositories import candidate_profiles as cp_repo
 from app.repositories import interviews as iv_repo
 from app.services.interview.answer_evaluator import evaluate_answer_batch
-from app.services.interview.evaluation_scoring import compute_answer_weighted_score
 from app.services.interview.planner import InterviewPlan
 from app.services.interview.question_validator import validate_question_batch
 
@@ -122,10 +121,10 @@ def _ensure_formative_assessment(
         "answer_text": answer.answer_text,
     }
     try:
-        batch = evaluate_answer_batch(
-            items=[item],
-            context_snapshot=dict(iv_session.context_snapshot or {}),
+        outcome = evaluate_answer_batch(
             target_role=iv_session.target_role,
+            difficulty=question.difficulty,
+            batch_items=[item],
             settings=settings,
             allow_fallback=False,
         )
@@ -136,31 +135,27 @@ def _ensure_formative_assessment(
         session,
         user_id=user_id,
         operation_type="interview_formative_assessment",
-        provider=batch.provider,
-        model=batch.model,
-        prompt_version=batch.prompt_version,
+        provider=outcome.provider,
+        model=outcome.model,
+        prompt_version=outcome.prompt_version,
         request_status="succeeded",
-        input_tokens=batch.usage.input_tokens if batch.usage else None,
-        output_tokens=batch.usage.output_tokens if batch.usage else None,
-        latency_ms=batch.usage.latency_ms if batch.usage else 0,
-        retry_count=batch.retry_count,
+        input_tokens=outcome.usage.input_tokens if outcome.usage else None,
+        output_tokens=outcome.usage.output_tokens if outcome.usage else None,
+        latency_ms=outcome.usage.latency_ms if outcome.usage else 0,
+        retry_count=outcome.retry_count,
         error_category=None,
     )
 
-    draft = batch.drafts_by_qid.get(str(question.id))
-    if draft is None:
+    if not outcome.results or outcome.results[0].computed_score is None:
         return None
 
-    weighted_score, _ = compute_answer_weighted_score(
-        category=question.category,
-        criterion_assessments=[c.model_dump() for c in draft.criterion_assessments],
-    )
+    weighted_score = outcome.results[0].computed_score.weighted_score
     assessment = {
         "question_id": str(question.id),
         "answer_id": str(answer.id),
         "weighted_score": weighted_score,
-        "provider": batch.provider,
-        "model": batch.model,
+        "provider": outcome.provider,
+        "model": outcome.model,
         "policy_version": ADAPTIVE_POLICY_VERSION,
     }
     meta["formative_assessment"] = assessment

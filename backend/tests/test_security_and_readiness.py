@@ -35,3 +35,16 @@ def test_ogg_opus_and_mp4_duration_validation() -> None:
     v_mp4 = validate_audio_upload(mp4, max_audio_mb=10, max_duration_seconds=180)
     assert v_mp4.detected_format == "mp4"
     assert v_mp4.duration_seconds == 3.5
+
+    # Synthetic WebM EBML with Duration (0x4489) = 2500.0 ms (2.5s)
+    webm = b"\x1a\x45\xdf\xa3" + b"\x00" * 12 + b"\x44\x89\x88" + struct.pack(">d", 2500.0)
+    v_webm = validate_audio_upload(webm, max_audio_mb=10, max_duration_seconds=180)
+    assert v_webm.detected_format == "webm"
+    assert v_webm.duration_seconds == 2.5
+
+    # Synthetic MP3 CBR 128 kbps MPEG-1 Layer III frame (16000 bytes = 1.0s)
+    mp3_hdr = bytes([0xFF, 0xFB, 0x90, 0x00])
+    mp3 = mp3_hdr + b"\x00" * (16000 - 4)
+    v_mp3 = validate_audio_upload(mp3, max_audio_mb=10, max_duration_seconds=180)
+    assert v_mp3.detected_format == "mp3"
+    assert v_mp3.duration_seconds == 1.0

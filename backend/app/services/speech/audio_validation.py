@@ -84,6 +84,69 @@ def _parse_mp4_duration(data: bytes) -> float | None:
     return round(duration / timescale, 2)
 
 
+def _parse_webm_duration(data: bytes) -> float | None:
+    """Parse EBML Segment Info Duration (0x4489) and TimecodeScale (0x2AD7B1) when present."""
+    head = data[:4096]
+    timecode_scale = 1_000_000  # default 1ms in ns
+    ts_idx = head.find(b"\x2a\xd7\xb1")
+    if ts_idx >= 0 and ts_idx + 4 < len(head):
+        size_byte = head[ts_idx + 3]
+        length = size_byte & 0x7F
+        if 1 <= length <= 8 and ts_idx + 4 + length <= len(head):
+            val = int.from_bytes(head[ts_idx + 4 : ts_idx + 4 + length], "big")
+            if val > 0:
+                timecode_scale = val
+
+    dur_idx = head.find(b"\x44\x89")
+    if dur_idx < 0 or dur_idx + 3 >= len(head):
+        return None
+    size_byte = head[dur_idx + 2]
+    length = size_byte & 0x7F
+    payload_start = dur_idx + 3
+    if length == 4 and payload_start + 4 <= len(head):
+        raw_dur = struct.unpack_from(">f", head, payload_start)[0]
+    elif length == 8 and payload_start + 8 <= len(head):
+        raw_dur = struct.unpack_from(">d", head, payload_start)[0]
+    else:
+        return None
+    if raw_dur <= 0:
+        return None
+    return round((raw_dur * timecode_scale) / 1_000_000_000.0, 2)
+
+
+_MP3_BITRATES_V1_L3 = (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0)
+_MP3_SAMPLERATES_V1 = (44100, 48000, 32000, 0)
+
+
+def _parse_mp3_duration(data: bytes) -> float | None:
+    offset = 0
+    if data[:3] == b"ID3" and len(data) >= 10:
+        tag_size = (
+            ((data[6] & 0x7F) << 21)
+            | ((data[7] & 0x7F) << 14)
+            | ((data[8] & 0x7F) << 7)
+            | (data[9] & 0x7F)
+        )
+        offset = 10 + tag_size
+    limit = min(len(data) - 4, offset + 4096)
+    while offset <= limit:
+        if data[offset] == 0xFF and (data[offset + 1] & 0xE0) == 0xE0:
+            b1, b2 = data[offset + 1], data[offset + 2]
+            version_bits = (b1 >> 3) & 0x03
+            layer_bits = (b1 >> 1) & 0x03
+            br_idx = (b2 >> 4) & 0x0F
+            sr_idx = (b2 >> 2) & 0x03
+            if version_bits == 3 and layer_bits == 1:
+                bitrate_kbps = _MP3_BITRATES_V1_L3[br_idx]
+                sample_rate = _MP3_SAMPLERATES_V1[sr_idx]
+                if bitrate_kbps > 0 and sample_rate > 0:
+                    audio_bytes = max(0, len(data) - offset)
+                    return round((audio_bytes * 8) / (bitrate_kbps * 1000), 2)
+            break
+        offset += 1
+    return None
+
+
 def _detect_audio_container(data: bytes) -> tuple[str, str]:
     if len(data) < 16:
         raise ApiError(400, "empty_or_invalid_audio", "Audio recording is empty or incomplete.")
@@ -130,6 +193,10 @@ def validate_audio_upload(
         parsed_duration = _parse_ogg_opus_duration(data)
     elif detected_format == "mp4":
         parsed_duration = _parse_mp4_duration(data)
+    elif detected_format == "webm":
+        parsed_duration = _parse_webm_duration(data)
+    elif detected_format == "mp3":
+        parsed_duration = _parse_mp3_duration(data)
     effective_duration = parsed_duration if parsed_duration is not None else client_duration_seconds
 
     if effective_duration is not None and effective_duration > max_duration_seconds:

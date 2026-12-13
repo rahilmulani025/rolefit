@@ -236,15 +236,19 @@ export function DashboardView({
                 ? `In progress: ${activeInterview.target_role} (${activeInterview.answered_count}/${activeInterview.primary_question_count})`
                 : performanceOverview && performanceOverview.evaluated_interviews_count > 0
                   ? `${performanceOverview.evaluated_interviews_count} evaluated · Latest quality: ${performanceOverview.latest_report?.primary_answer_quality !== null && performanceOverview.latest_report?.primary_answer_quality !== undefined ? `${performanceOverview.latest_report.primary_answer_quality.toFixed(1)}%` : "Unavailable"}`
-                  : interviewTotal > 0
-                    ? `${completedInterviews} completed · Ready for AI evaluation.`
-                    : "Practice tailored technical and behavioral mock interviews."}
+                  : performanceOverview && performanceOverview.failed_evaluations_count > 0
+                    ? `${completedInterviews} completed · ${performanceOverview.failed_evaluations_count} failed evaluation (retry available)`
+                    : interviewTotal > 0
+                      ? `${completedInterviews} completed · Ready for AI evaluation.`
+                      : "Practice tailored technical and behavioral mock interviews."}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex items-center justify-between gap-2 pt-0">
             <Link
               href={
-                performanceOverview && performanceOverview.evaluated_interviews_count > 0
+                performanceOverview &&
+                (performanceOverview.evaluated_interviews_count > 0 ||
+                  performanceOverview.failed_evaluations_count > 0)
                   ? "/performance"
                   : "/interviews"
               }
@@ -252,9 +256,11 @@ export function DashboardView({
             >
               {performanceOverview && performanceOverview.evaluated_interviews_count > 0
                 ? "View performance"
-                : interviewTotal > 0
-                  ? "View sessions"
-                  : "Start interview"}
+                : performanceOverview && performanceOverview.failed_evaluations_count > 0
+                  ? "Review performance"
+                  : interviewTotal > 0
+                    ? "View sessions"
+                    : "Start interview"}
             </Link>
             <Link
               href={activeInterview ? `/interviews/${activeInterview.id}` : "/interviews/new"}

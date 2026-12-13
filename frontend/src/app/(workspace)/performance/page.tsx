@@ -91,7 +91,10 @@ export default function PerformancePage() {
 
       {error && <ErrorState title="Unable to load performance data" description={error} />}
 
-      {!overview || overview.evaluated_interviews_count === 0 ? (
+      {!overview ||
+      (overview.evaluated_interviews_count === 0 &&
+        overview.failed_evaluations_count === 0 &&
+        reports.length === 0) ? (
         <EmptyState
           icon={<BarChart3 className="size-6" />}
           title="No evaluated interviews yet"
@@ -107,7 +110,7 @@ export default function PerformancePage() {
         />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-4">
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Evaluated Interviews</CardDescription>
@@ -132,16 +135,36 @@ export default function PerformancePage() {
                 </CardTitle>
               </CardHeader>
             </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Awaiting / Failed</CardDescription>
+                <CardTitle className="text-base text-navy">
+                  {overview.awaiting_evaluation_count} awaiting · {overview.failed_evaluations_count}{" "}
+                  failed
+                </CardTitle>
+              </CardHeader>
+            </Card>
           </div>
 
-          <div className="flex items-start gap-2 rounded-lg border border-line bg-canvas p-3 text-xs text-muted">
-            <Info className="mt-0.5 size-4 shrink-0 text-navy" aria-hidden="true" />
-            <p>
-              {overview.evaluated_interviews_count === 1
-                ? "Single evaluated interview baseline recorded. Complete additional interviews to observe chronological trends across comparable sessions."
-                : `Showing chronological metrics across ${overview.evaluated_interviews_count} evaluated interviews. Practice scores reflect AI-assisted rubric feedback, not real-world hiring probabilities.`}
-            </p>
-          </div>
+          {overview.evaluated_interviews_count > 0 ? (
+            <div className="flex items-start gap-2 rounded-lg border border-line bg-canvas p-3 text-xs text-muted">
+              <Info className="mt-0.5 size-4 shrink-0 text-navy" aria-hidden="true" />
+              <p>
+                {overview.evaluated_interviews_count === 1
+                  ? "Single evaluated interview baseline recorded. Complete additional interviews to observe chronological trends across comparable sessions."
+                  : `Showing chronological metrics across ${overview.evaluated_interviews_count} evaluated interviews (${overview.successfully_evaluated_count} complete, ${overview.partially_evaluated_count} partial). Practice scores reflect AI-assisted rubric feedback, not real-world hiring probabilities.`}
+              </p>
+            </div>
+          ) : (
+            <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-navy">
+              <Info className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+              <p>
+                No interviews have been successfully evaluated yet. Failed evaluation runs do not
+                count toward evaluated totals or baseline scores—open an interview summary below to
+                retry evaluation.
+              </p>
+            </div>
+          )}
 
           <div className="grid gap-4 md:grid-cols-2">
             {overview.category_averages.length > 0 && (

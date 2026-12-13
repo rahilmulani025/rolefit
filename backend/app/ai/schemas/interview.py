@@ -34,6 +34,17 @@ SessionStatus = Literal[
     "generation_failed",
 ]
 AnswerStatus = Literal["unanswered", "draft", "submitted", "skipped"]
+AnswerInputMode = Literal["typed", "voice_transcribed", "voice_transcribed_edited"]
+
+
+class VoicePreferences(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    input_mode: Literal["text", "voice"] = "text"
+    read_questions_aloud: bool = False
+    speech_language: str = Field(default="en-US", max_length=20)
+    speech_rate: float = Field(default=1.0, ge=0.5, le=2.0)
+    require_transcript_review: bool = True
 
 
 class InterviewConfiguration(BaseModel):
@@ -47,12 +58,15 @@ class InterviewConfiguration(BaseModel):
     target_role: str | None = Field(default=None, max_length=200)
     company: str | None = Field(default=None, max_length=200)
     job_description: str | None = Field(default=None, max_length=12000)
+    focus_topic: str | None = Field(default=None, max_length=200)
     interview_type: InterviewType = "mixed"
     difficulty: DifficultyLevel = "intermediate"
     primary_question_count: Literal[5, 10, 15, 20] = 10
     practice_mode: PracticeMode = "self_paced"
     adaptive_followups_enabled: bool = True
     max_followups: int = Field(default=3, ge=0, le=3)
+    adaptive_difficulty_consent: bool = False
+    voice_preferences: VoicePreferences = Field(default_factory=VoicePreferences)
     external_processing_consent: bool
 
     @model_validator(mode="after")

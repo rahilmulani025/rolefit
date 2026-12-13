@@ -4,13 +4,20 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.ai.exceptions import AIProviderError
-from app.ai.schemas.interview import InterviewConfiguration, PracticeMode
+from app.ai.schemas.interview import InterviewConfiguration, PracticeMode, VoicePreferences
 from app.core.errors import ApiError
 from app.core.settings import Settings
-from app.models.interview import InterviewAnswer, InterviewQuestion, InterviewSession
+from app.models.interview import (
+    InterviewAdaptiveDecision,
+    InterviewAnswer,
+    InterviewQuestion,
+    InterviewSession,
+)
 from app.repositories import candidate_profiles as cp_repo
 from app.repositories import interviews as iv_repo
 from app.schemas.interview import (
+    AdaptiveDecisionSummary,
+    AnswerInputMetadata,
     InterviewCompleteRequest,
     InterviewCompletionSummaryResponse,
     InterviewSessionDetailResponse,
@@ -37,6 +44,13 @@ def serialize_public_question(
     ans: InterviewAnswer | None,
 ) -> PublicInterviewQuestionResponse:
     est = int((q.generation_metadata or {}).get("estimated_answer_duration_seconds", 180))
+    raw_meta = dict(getattr(ans, "input_metadata", None) or {}) if ans else {}
+    safe_meta = AnswerInputMetadata(
+        transcription_provider=raw_meta.get("transcription_provider"),
+        transcription_model=raw_meta.get("transcription_model"),
+        audio_duration_seconds=raw_meta.get("audio_duration_seconds"),
+        transcript_edited=bool(raw_meta.get("transcript_edited", False)),
+    )
     return PublicInterviewQuestionResponse(
         id=q.id,
         session_id=q.session_id,
@@ -50,6 +64,8 @@ def serialize_public_question(
         estimated_answer_duration_seconds=est,
         answer_text=ans.answer_text if ans else "",
         answer_status=ans.answer_status if ans else "unanswered",  # type: ignore[arg-type]
+        input_mode=(getattr(ans, "input_mode", None) or "typed"),  # type: ignore[arg-type]
+        input_metadata=safe_meta,
         answer_revision=ans.revision if ans else 1,
         submitted_at=ans.submitted_at if ans else None,
         created_at=q.created_at,
@@ -85,18 +101,43 @@ def serialize_session_detail(
     iv_session: InterviewSession,
     questions: list[InterviewQuestion],
     answers_by_q: dict[UUID, InterviewAnswer],
+    adaptive_decisions: list[InterviewAdaptiveDecision] | None = None,
 ) -> InterviewSessionDetailResponse:
     cfg = iv_session.configuration or {}
     summary = serialize_session_summary(iv_session)
+    voice_prefs = VoicePreferences.model_validate(cfg.get("voice_preferences") or {})
+    default_diff = (
+        "intermediate"
+        if cfg.get("difficulty") == "adaptive"
+        else str(cfg.get("difficulty", "intermediate"))
+    )
     return InterviewSessionDetailResponse(
         **summary.model_dump(),
         candidate_profile_id=iv_session.candidate_profile_id,
         analysis_id=iv_session.analysis_id,
         resume_version_id=iv_session.resume_version_id,
+        focus_topic=cfg.get("focus_topic"),
+        current_difficulty=str(cfg.get("current_difficulty") or default_diff),
         adaptive_followups_enabled=bool(cfg.get("adaptive_followups_enabled", True)),
         max_followups=int(cfg.get("max_followups", 3)),
+        voice_preferences=voice_prefs,
         current_question_id=iv_session.current_question_id,
         warnings=list(iv_session.warnings or []),
+        adaptive_decisions=[
+            AdaptiveDecisionSummary(
+                id=d.id,
+                triggering_answer_id=d.triggering_answer_id,
+                policy_version=d.policy_version,
+                recent_average_score=d.recent_average_score,
+                previous_difficulty=d.previous_difficulty,
+                new_difficulty=d.new_difficulty,
+                reason_code=d.reason_code,
+                affected_question_id=d.affected_question_id,
+                application_status=d.application_status,
+                created_at=d.created_at,
+            )
+            for d in (adaptive_decisions or [])
+        ],
         questions=[serialize_public_question(q, answers_by_q.get(q.id)) for q in questions],
     )
 
@@ -269,7 +310,12 @@ def get_session_detail(
     if bundle is None:
         raise ApiError(404, "interview_session_not_found", "Interview session was not found.")
     iv_session, questions, answers_by_q = bundle
-    return serialize_session_detail(iv_session, questions, answers_by_q)
+    decisions = (
+        iv_repo.list_adaptive_decisions_for_session(session, user_id, session_id)
+        if (iv_session.configuration or {}).get("difficulty") == "adaptive"
+        else []
+    )
+    return serialize_session_detail(iv_session, questions, answers_by_q, decisions)
 
 
 def start_session(

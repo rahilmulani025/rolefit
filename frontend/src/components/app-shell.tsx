@@ -175,23 +175,23 @@ export function AppShell({ children, email }: { children: ReactNode; email: stri
 
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur-xs sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-line bg-surface/95 px-3 backdrop-blur-xs sm:gap-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open navigation menu"
               aria-expanded={mobileNavOpen}
-              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border border-line text-navy hover:bg-surface-subtle lg:hidden"
+              className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line text-navy hover:bg-surface-subtle lg:hidden"
             >
               <Menu className="size-5" aria-hidden="true" />
             </button>
-            <div className="lg:hidden">
+            <div className="shrink-0 lg:hidden">
               <BrandMark href="/" size="sm" />
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <Link
               href="/resumes"
               className={buttonClassName({
@@ -204,10 +204,10 @@ export function AppShell({ children, email }: { children: ReactNode; email: stri
             </Link>
             <Link
               href="/analysis/new"
-              className={buttonClassName({ variant: "primary", size: "sm" })}
+              className={buttonClassName({ variant: "primary", size: "sm", className: "px-2.5 sm:px-3" })}
             >
-              <Plus className="size-4" aria-hidden="true" />
-              <span>New analysis</span>
+              <Plus className="size-4 shrink-0" aria-hidden="true" />
+              <span className="whitespace-nowrap">Analyze</span>
             </Link>
             <DropdownMenu>
               <DropdownMenuTrigger

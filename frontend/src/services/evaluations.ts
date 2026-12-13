@@ -145,6 +145,11 @@ export type PerformanceReportSummary = {
 
 export type PerformanceOverview = {
   evaluated_interviews_count: number;
+  completed_interviews_count: number;
+  successfully_evaluated_count: number;
+  partially_evaluated_count: number;
+  failed_evaluations_count: number;
+  awaiting_evaluation_count: number;
   average_primary_answer_quality: number | null;
   average_primary_answer_coverage: number | null;
   latest_report: PerformanceReportSummary | null;

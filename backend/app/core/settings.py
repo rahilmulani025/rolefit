@@ -42,6 +42,14 @@ class Settings(BaseSettings):
     ai_max_input_chars: int = Field(default=32_000, ge=1000, le=120_000)
     ai_max_output_tokens: int = Field(default=4096, ge=256, le=16_384)
 
+    # M10 Speech-to-Text configuration (backend-only)
+    stt_provider: Literal["groq"] = "groq"
+    stt_enabled: bool = True
+    groq_stt_model: str = "whisper-large-v3-turbo"
+    stt_timeout_seconds: int = Field(default=45, ge=5, le=120)
+    stt_max_audio_mb: int = Field(default=10, ge=1, le=25)
+    stt_max_duration_seconds: int = Field(default=180, ge=10, le=600)
+
     @field_validator("supabase_url")
     @classmethod
     def validate_supabase_url(cls, value: str | None, info: ValidationInfo) -> str | None:

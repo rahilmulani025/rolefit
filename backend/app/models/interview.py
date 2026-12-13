@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -149,10 +151,63 @@ class InterviewAnswer(Base):
     )
     answer_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
     answer_status: Mapped[str] = mapped_column(String(24), nullable=False, default="unanswered")
+    input_mode: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="typed", server_default="typed"
+    )
+    input_metadata: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     first_saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+class InterviewAdaptiveDecision(Base):
+    __tablename__ = "interview_adaptive_decisions"
+    __table_args__ = (
+        UniqueConstraint(
+            "session_id",
+            "triggering_answer_id",
+            name="uq_adaptive_decisions_session_trigger",
+        ),
+        Index("ix_adaptive_decisions_session", "session_id", "created_at"),
+        {"schema": "public"},
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("auth.users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    session_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("public.interview_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    triggering_answer_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("public.interview_answers.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    policy_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    recent_assessment_refs: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    recent_average_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    previous_difficulty: Mapped[str] = mapped_column(String(24), nullable=False)
+    new_difficulty: Mapped[str] = mapped_column(String(24), nullable=False)
+    reason_code: Mapped[str] = mapped_column(String(48), nullable=False)
+    affected_question_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("public.interview_questions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    application_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,

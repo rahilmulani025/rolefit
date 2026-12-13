@@ -200,7 +200,7 @@ def upsert_performance_report(
     for k, v in fields.items():
         setattr(existing, k, v)
     session.flush()
-    return report
+    return existing
 
 
 def get_report_by_run(

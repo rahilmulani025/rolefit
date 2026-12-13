@@ -4,7 +4,12 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.interview import InterviewAnswer, InterviewQuestion, InterviewSession
+from app.models.interview import (
+    InterviewAdaptiveDecision,
+    InterviewAnswer,
+    InterviewQuestion,
+    InterviewSession,
+)
 
 
 def create_interview_session_with_questions(
@@ -201,6 +206,38 @@ def delete_session_for_user(session: Session, user_id: UUID, session_id: UUID) -
     session.delete(iv_session)
     session.flush()
     return True
+
+
+def list_adaptive_decisions_for_session(
+    session: Session,
+    user_id: UUID,
+    session_id: UUID,
+) -> list[InterviewAdaptiveDecision]:
+    return list(
+        session.scalars(
+            select(InterviewAdaptiveDecision)
+            .where(
+                InterviewAdaptiveDecision.session_id == session_id,
+                InterviewAdaptiveDecision.user_id == user_id,
+            )
+            .order_by(InterviewAdaptiveDecision.created_at.asc())
+        ).all()
+    )
+
+
+def get_adaptive_decision_by_trigger(
+    session: Session,
+    user_id: UUID,
+    session_id: UUID,
+    triggering_answer_id: UUID,
+) -> InterviewAdaptiveDecision | None:
+    return session.scalar(
+        select(InterviewAdaptiveDecision).where(
+            InterviewAdaptiveDecision.session_id == session_id,
+            InterviewAdaptiveDecision.user_id == user_id,
+            InterviewAdaptiveDecision.triggering_answer_id == triggering_answer_id,
+        )
+    )
 
 
 def utc_now() -> datetime:

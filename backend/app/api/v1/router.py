@@ -8,6 +8,7 @@ from app.api.v1.interviews import router as interviews_router
 from app.api.v1.optimizations import router as optimizations_router
 from app.api.v1.resume_exports import router as resume_exports_router
 from app.api.v1.resumes import router as resumes_router
+from app.api.v1.speech import router as speech_router
 from app.core.settings import Settings
 from app.schemas.system import HealthResponse, InfoResponse
 
@@ -29,6 +30,7 @@ def create_router(settings: Settings) -> APIRouter:
     router.include_router(resume_exports_router)
     router.include_router(interviews_router)
     router.include_router(evaluations_router)
+    router.include_router(speech_router)
     router.add_api_route("/health", health, methods=["GET"], summary="API health")
 
     @router.get("/info")

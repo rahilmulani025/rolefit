@@ -19,6 +19,35 @@ export type SessionStatus =
   | "abandoned"
   | "generation_failed";
 export type AnswerStatus = "unanswered" | "draft" | "submitted" | "skipped";
+export type AnswerInputMode = "typed" | "voice_transcribed" | "voice_transcribed_edited";
+
+export type AnswerInputMetadata = {
+  transcription_provider?: string | null;
+  transcription_model?: string | null;
+  audio_duration_seconds?: number | null;
+  transcript_edited?: boolean;
+};
+
+export type VoicePreferences = {
+  input_mode: "text" | "voice";
+  read_questions_aloud: boolean;
+  speech_language: string;
+  speech_rate: number;
+  require_transcript_review: boolean;
+};
+
+export type AdaptiveDecisionSummary = {
+  id: string;
+  triggering_answer_id: string;
+  policy_version: string;
+  recent_average_score: number | null;
+  previous_difficulty: string;
+  new_difficulty: string;
+  reason_code: string;
+  affected_question_id: string | null;
+  application_status: string;
+  created_at: string;
+};
 
 export type PublicInterviewQuestion = {
   id: string;
@@ -33,6 +62,8 @@ export type PublicInterviewQuestion = {
   estimated_answer_duration_seconds: number;
   answer_text: string;
   answer_status: AnswerStatus;
+  input_mode: AnswerInputMode;
+  input_metadata: AnswerInputMetadata;
   answer_revision: number;
   submitted_at: string | null;
   created_at: string;
@@ -64,10 +95,14 @@ export type InterviewSessionDetail = InterviewSessionSummary & {
   candidate_profile_id: string | null;
   analysis_id: string | null;
   resume_version_id: string | null;
+  focus_topic?: string | null;
+  current_difficulty?: string;
   adaptive_followups_enabled: boolean;
   max_followups: number;
+  voice_preferences?: VoicePreferences;
   current_question_id: string | null;
   warnings: string[];
+  adaptive_decisions?: AdaptiveDecisionSummary[];
   questions: PublicInterviewQuestion[];
 };
 
@@ -109,12 +144,15 @@ export type CreateInterviewPayload = {
   target_role?: string | null;
   company?: string | null;
   job_description?: string | null;
+  focus_topic?: string | null;
   interview_type: InterviewType;
   difficulty: DifficultyLevel;
   primary_question_count: 5 | 10 | 15 | 20;
   practice_mode: PracticeMode;
   adaptive_followups_enabled: boolean;
   max_followups?: number;
+  adaptive_difficulty_consent?: boolean;
+  voice_preferences?: VoicePreferences;
   external_processing_consent: boolean;
 };
 
@@ -198,7 +236,12 @@ export async function saveAnswerDraft(
   accessToken: string,
   sessionId: string,
   questionId: string,
-  payload: { answer_text: string; expected_revision?: number },
+  payload: {
+    answer_text: string;
+    expected_revision?: number;
+    input_mode?: AnswerInputMode;
+    input_metadata?: AnswerInputMetadata;
+  },
 ): Promise<InterviewSessionDetail> {
   return apiRequest(
     `/api/v1/interview-sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(questionId)}/answer`,
@@ -211,12 +254,17 @@ export async function submitInterviewAnswer(
   accessToken: string,
   sessionId: string,
   questionId: string,
-  payload: { answer_text: string; expected_revision?: number },
+  payload: {
+    answer_text: string;
+    expected_revision?: number;
+    input_mode?: AnswerInputMode;
+    input_metadata?: AnswerInputMetadata;
+  },
 ): Promise<InterviewSessionDetail> {
   return apiRequest(
     `/api/v1/interview-sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(questionId)}/submit`,
     (v) => v as InterviewSessionDetail,
-    { method: "POST", accessToken, json: payload },
+    { method: "POST", accessToken, json: payload, timeoutMs: 90_000 },
   );
 }
 

@@ -5,6 +5,8 @@ import {
   CheckCircle2,
   Clock,
   Flag,
+  Keyboard,
+  Mic,
   PauseCircle,
   Play,
   Send,
@@ -30,6 +32,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { ProgressBar } from "@/components/ui/progress-indicator";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { QuestionSpeaker } from "@/features/interviews/question-speaker";
+import { VoiceRecorder } from "@/features/interviews/voice-recorder";
 import { getClientAccessToken } from "@/lib/auth/session-token";
 import {
   completeInterviewSession,
@@ -43,8 +47,11 @@ import {
   skipInterviewQuestion,
   startInterviewSession,
   submitInterviewAnswer,
+  type AnswerInputMetadata,
+  type AnswerInputMode,
   type InterviewSessionDetail,
 } from "@/services/interviews";
+import { getSpeechCapabilities, type SpeechCapabilities } from "@/services/speech";
 
 type SaveState = "idle" | "unsaved" | "saving" | "saved" | "failed";
 
@@ -60,6 +67,11 @@ export default function InterviewSessionWorkspacePage() {
 
   const [activeQId, setActiveQId] = useState<string | null>(null);
   const [draftText, setDraftText] = useState("");
+  const [answerInputMode, setAnswerInputMode] = useState<"text" | "voice">("text");
+  const [provenanceMode, setProvenanceMode] = useState<AnswerInputMode>("typed");
+  const [provenanceMeta, setProvenanceMeta] = useState<AnswerInputMetadata>({});
+  const [speechCaps, setSpeechCaps] = useState<SpeechCapabilities | null>(null);
+  const [isSpeakingQuestion, setIsSpeakingQuestion] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [finishConfirmOpen, setFinishConfirmOpen] = useState(false);
@@ -83,10 +95,19 @@ export default function InterviewSessionWorkspacePage() {
         }
         if (cancelled) return;
         setSession(data);
+        setAnswerInputMode(data.voice_preferences?.input_mode ?? "text");
         const initialId = data.current_question_id ?? data.questions[0]?.id ?? null;
         setActiveQId(initialId);
         const initialQ = data.questions.find((q) => q.id === initialId);
         setDraftText(initialQ?.answer_text ?? "");
+        setProvenanceMode(initialQ?.input_mode ?? "typed");
+        setProvenanceMeta(initialQ?.input_metadata ?? {});
+        const token = await getClientAccessToken();
+        getSpeechCapabilities(token)
+          .then((caps) => {
+            if (!cancelled) setSpeechCaps(caps);
+          })
+          .catch(() => undefined);
       })
       .catch((err: unknown) => {
         if (!cancelled) setLoadError(formatInterviewError(err));
@@ -106,11 +127,16 @@ export default function InterviewSessionWorkspacePage() {
     setActiveQId(qId);
     const q = src.questions.find((item) => item.id === qId);
     setDraftText(q?.answer_text ?? "");
+    setProvenanceMode(q?.input_mode ?? "typed");
+    setProvenanceMeta(q?.input_metadata ?? {});
     setSaveState("idle");
   }
 
-  function handleDraftChange(nextValue: string) {
-    setDraftText(nextValue);
+  function triggerDraftAutosave(
+    nextValue: string,
+    nextProvMode: AnswerInputMode,
+    nextProvMeta: AnswerInputMetadata,
+  ) {
     setSaveState("unsaved");
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
     if (!session || !activeQId) return;
@@ -129,6 +155,8 @@ export default function InterviewSessionWorkspacePage() {
           saveAnswerDraft(token, capturedSessionId, capturedQId, {
             answer_text: nextValue,
             expected_revision: capturedRev,
+            input_mode: nextProvMode,
+            input_metadata: nextProvMeta,
           }),
         )
         .then((updated) => {
@@ -139,6 +167,19 @@ export default function InterviewSessionWorkspacePage() {
           setSaveState("failed");
         });
     }, 900);
+  }
+
+  function handleDraftChange(nextValue: string) {
+    setDraftText(nextValue);
+    let nextMode = provenanceMode;
+    let nextMeta = provenanceMeta;
+    if (provenanceMode === "voice_transcribed") {
+      nextMode = "voice_transcribed_edited";
+      nextMeta = { ...provenanceMeta, transcript_edited: true };
+      setProvenanceMode(nextMode);
+      setProvenanceMeta(nextMeta);
+    }
+    triggerDraftAutosave(nextValue, nextMode, nextMeta);
   }
 
   async function handleSubmitAnswer() {
@@ -152,6 +193,8 @@ export default function InterviewSessionWorkspacePage() {
       const updated = await submitInterviewAnswer(token, session.id, activeQId, {
         answer_text: draftText.trim(),
         expected_revision: targetQ?.answer_revision,
+        input_mode: provenanceMode,
+        input_metadata: provenanceMeta,
       });
       setSession(updated);
       setSaveState("saved");
@@ -411,10 +454,92 @@ export default function InterviewSessionWorkspacePage() {
                 <CardTitle className="pt-2 text-base leading-relaxed">
                   {activeQuestion.question_text}
                 </CardTitle>
-                <CardDescription>Topic: {activeQuestion.topic}</CardDescription>
+                <CardDescription>
+                  Topic: {activeQuestion.topic}
+                  {session.difficulty === "adaptive" && session.current_difficulty
+                    ? ` · Adaptive level: ${session.current_difficulty}`
+                    : ""}
+                </CardDescription>
               </CardHeader>
 
               <CardContent className="space-y-4">
+                <QuestionSpeaker
+                  key={`speaker-${activeQuestion.id}`}
+                  text={activeQuestion.question_text}
+                  questionId={activeQuestion.id}
+                  initialRate={session.voice_preferences?.speech_rate ?? 1.0}
+                  autoRead={Boolean(session.voice_preferences?.read_questions_aloud) && !isPaused}
+                  onSpeakingChange={setIsSpeakingQuestion}
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div
+                    role="group"
+                    aria-label="Answer input mode"
+                    className="inline-flex rounded-lg border border-line bg-canvas p-0.5 text-xs"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setAnswerInputMode("text")}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors ${
+                        answerInputMode === "text"
+                          ? "bg-surface text-navy shadow-xs"
+                          : "text-muted hover:text-navy"
+                      }`}
+                    >
+                      <Keyboard className="size-3.5" aria-hidden="true" />
+                      <span>Text</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAnswerInputMode("voice")}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors ${
+                        answerInputMode === "voice"
+                          ? "bg-surface text-navy shadow-xs"
+                          : "text-muted hover:text-navy"
+                      }`}
+                    >
+                      <Mic className="size-3.5" aria-hidden="true" />
+                      <span>Voice</span>
+                    </button>
+                  </div>
+                  {provenanceMode !== "typed" && (
+                    <Badge tone="teal">
+                      {provenanceMode === "voice_transcribed_edited"
+                        ? "Voice transcript (edited)"
+                        : "Voice transcript"}
+                    </Badge>
+                  )}
+                </div>
+
+                {answerInputMode === "voice" && (
+                  <VoiceRecorder
+                    key={`recorder-${activeQuestion.id}`}
+                    sessionId={session.id}
+                    questionId={activeQuestion.id}
+                    capabilities={speechCaps}
+                    existingDraftText={draftText}
+                    disabled={
+                      isPaused ||
+                      (activeQuestion.answer_status === "submitted" &&
+                        session.practice_mode === "simulated")
+                    }
+                    isSpeakingQuestion={isSpeakingQuestion}
+                    onApplyTranscript={({ transcript, replaceExisting, metadata }) => {
+                      const nextText = replaceExisting
+                        ? transcript
+                        : `${draftText.trim()}\n\n${transcript}`.trim();
+                      const nextMode: AnswerInputMode = metadata.transcript_edited
+                        ? "voice_transcribed_edited"
+                        : "voice_transcribed";
+                      setDraftText(nextText);
+                      setProvenanceMode(nextMode);
+                      setProvenanceMeta(metadata);
+                      triggerDraftAutosave(nextText, nextMode, metadata);
+                    }}
+                  />
+                )}
+
                 <Textarea
                   rows={8}
                   placeholder="Write your response here..."

@@ -156,13 +156,21 @@ export function CandidateProfileCard({
             </CardDescription>
           </div>
           {profile && (
-            <Link
-              href={`/resumes/${resumeId}/profile`}
-              className={buttonClassName({ variant: "primary", size: "sm" })}
-            >
-              <span>Review & Edit Profile</span>
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/interviews/new?profileId=${encodeURIComponent(profile.id)}`}
+                className={buttonClassName({ variant: "outline", size: "sm" })}
+              >
+                <span>Start Mock Interview</span>
+              </Link>
+              <Link
+                href={`/resumes/${resumeId}/profile`}
+                className={buttonClassName({ variant: "primary", size: "sm" })}
+              >
+                <span>Review & Edit Profile</span>
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            </div>
           )}
         </div>
       </CardHeader>

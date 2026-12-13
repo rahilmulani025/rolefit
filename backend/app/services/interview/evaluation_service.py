@@ -674,12 +674,52 @@ def get_performance_overview(
     *,
     user_id: UUID,
 ) -> PerformanceOverviewResponse:
-    rows, total = eval_repo.list_reports_for_user(session, user_id, limit=50, offset=0)
+    from sqlalchemy import func, select
+
+    raw_completed = (
+        session.scalar(
+            select(func.count(InterviewSession.id)).where(
+                InterviewSession.user_id == user_id,
+                InterviewSession.status == "completed",
+            )
+        )
+        if hasattr(session, "scalar")
+        else None
+    )
+    completed_interviews_count = (
+        int(raw_completed) if isinstance(raw_completed, (int, float)) else 0
+    )
+
+    rows, _total = eval_repo.list_reports_for_user(session, user_id, limit=50, offset=0)
     if not rows:
-        return PerformanceOverviewResponse(evaluated_interviews_count=0)
+        return PerformanceOverviewResponse(
+            evaluated_interviews_count=0,
+            completed_interviews_count=completed_interviews_count,
+            awaiting_evaluation_count=completed_interviews_count,
+        )
+
+    successful_rows = [
+        (r, s, er)
+        for r, s, er in rows
+        if er.status in ("completed", "partial") and er.evaluated_answer_count > 0
+    ]
+    successfully_evaluated_count = sum(
+        1 for _r, _s, er in successful_rows if er.status == "completed"
+    )
+    partially_evaluated_count = sum(1 for _r, _s, er in successful_rows if er.status == "partial")
+    failed_evaluations_count = sum(
+        1
+        for _r, _s, er in rows
+        if er.status == "failed"
+        or (er.total_eligible_answers > 0 and er.evaluated_answer_count == 0)
+    )
+    evaluated_session_ids = {r.session_id for r, _s, _er in successful_rows}
+    awaiting_evaluation_count = max(0, completed_interviews_count - len(evaluated_session_ids))
 
     qualities = [
-        r.primary_answer_quality for r, _s, _er in rows if r.primary_answer_quality is not None
+        r.primary_answer_quality
+        for r, _s, _er in successful_rows
+        if r.primary_answer_quality is not None
     ]
     coverages = [r.primary_answer_coverage for r, _s, _er in rows]
 
@@ -687,7 +727,7 @@ def get_performance_overview(
     topic_counts: Counter[str] = Counter()
     summaries: list[PerformanceReportSummaryItem] = []
 
-    for r, s, er in rows:
+    for r, s, er in successful_rows:
         summaries.append(
             PerformanceReportSummaryItem(
                 id=r.id,
@@ -727,14 +767,19 @@ def get_performance_overview(
     ]
 
     return PerformanceOverviewResponse(
-        evaluated_interviews_count=total,
+        evaluated_interviews_count=len(successful_rows),
+        completed_interviews_count=completed_interviews_count,
+        successfully_evaluated_count=successfully_evaluated_count,
+        partially_evaluated_count=partially_evaluated_count,
+        failed_evaluations_count=failed_evaluations_count,
+        awaiting_evaluation_count=awaiting_evaluation_count,
         average_primary_answer_quality=round(sum(qualities) / len(qualities), 2)
         if qualities
         else None,
         average_primary_answer_coverage=round(sum(coverages) / len(coverages), 2)
         if coverages
         else None,
-        latest_report=summaries[0],
+        latest_report=summaries[0] if summaries else None,
         category_averages=category_averages,
         top_study_topics=top_study_topics,
         chronological_points=list(reversed(summaries)),

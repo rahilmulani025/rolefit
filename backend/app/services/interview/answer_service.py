@@ -14,6 +14,7 @@ from app.schemas.interview import (
     InterviewFollowupRequest,
     InterviewSessionDetailResponse,
 )
+from app.services.interview.adaptive_engine import maybe_apply_adaptive_difficulty
 from app.services.interview.followup_generator import generate_adaptive_followup
 from app.services.interview.question_generator import map_interview_ai_error
 from app.services.interview.session_service import (
@@ -29,6 +30,27 @@ def _assert_session_mutable(iv_session: InterviewSession) -> None:
             "invalid_session_state",
             f"Interview session cannot be modified when status is '{iv_session.status}'.",
         )
+
+
+def _apply_input_provenance(
+    ans: InterviewAnswer,
+    input_mode: str | None,
+    input_metadata,
+) -> None:
+    if input_mode is not None:
+        ans.input_mode = input_mode
+    if input_metadata is not None:
+        meta = dict(ans.input_metadata or {})
+        meta_update = input_metadata.model_dump()
+        for key in (
+            "transcription_provider",
+            "transcription_model",
+            "audio_duration_seconds",
+            "transcript_edited",
+        ):
+            if meta_update.get(key) is not None:
+                meta[key] = meta_update[key]
+        ans.input_metadata = meta
 
 
 def _recalculate_counts_and_advance(
@@ -94,6 +116,7 @@ def save_answer_draft(
     ans.answer_text = payload.answer_text
     if ans.answer_status != "submitted":
         ans.answer_status = "draft" if payload.answer_text.strip() else "unanswered"
+    _apply_input_provenance(ans, payload.input_mode, payload.input_metadata)
     ans.revision += 1
     if iv_session.status == "ready":
         iv_session.status = "in_progress"
@@ -115,6 +138,7 @@ def submit_answer(
     session_id: UUID,
     question_id: UUID,
     payload: InterviewAnswerSubmitRequest,
+    settings: Settings | None = None,
 ) -> InterviewSessionDetailResponse:
     bundle = iv_repo.get_session_bundle_for_user(session, user_id, session_id)
     if bundle is None:
@@ -152,6 +176,7 @@ def submit_answer(
         ans.first_saved_at = now
     ans.answer_text = trimmed
     ans.answer_status = "submitted"
+    _apply_input_provenance(ans, payload.input_mode, payload.input_metadata)
     ans.submitted_at = now
     ans.revision += 1
 
@@ -163,9 +188,25 @@ def submit_answer(
     iv_session.revision += 1
     _recalculate_counts_and_advance(iv_session, questions, answers_by_q)
 
+    decisions = []
+    if settings is not None and (iv_session.configuration or {}).get("difficulty") == "adaptive":
+        triggering_q = next((q for q in questions if q.id == question_id), None)
+        if triggering_q is not None:
+            maybe_apply_adaptive_difficulty(
+                session,
+                user_id=user_id,
+                iv_session=iv_session,
+                questions=questions,
+                answers_by_q=answers_by_q,
+                triggering_question=triggering_q,
+                triggering_answer=ans,
+                settings=settings,
+            )
+        decisions = iv_repo.list_adaptive_decisions_for_session(session, user_id, session_id)
+
     if hasattr(session, "flush"):
         session.flush()
-    response = serialize_session_detail(iv_session, questions, answers_by_q)
+    response = serialize_session_detail(iv_session, questions, answers_by_q, decisions)
     session.commit()
     return response
 

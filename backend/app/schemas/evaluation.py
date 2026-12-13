@@ -160,6 +160,11 @@ class PerformanceReportListResponse(BaseModel):
 
 class PerformanceOverviewResponse(BaseModel):
     evaluated_interviews_count: int
+    completed_interviews_count: int = 0
+    successfully_evaluated_count: int = 0
+    partially_evaluated_count: int = 0
+    failed_evaluations_count: int = 0
+    awaiting_evaluation_count: int = 0
     average_primary_answer_quality: float | None = None
     average_primary_answer_coverage: float | None = None
     latest_report: PerformanceReportSummaryItem | None = None

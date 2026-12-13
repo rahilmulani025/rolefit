@@ -170,6 +170,7 @@ def submit_answer_endpoint(
     payload: InterviewAnswerSubmitRequest,
     current_user: CurrentUser,
     session: DatabaseSession,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> InterviewSessionDetailResponse:
     return answer_service.submit_answer(
         session,
@@ -177,6 +178,7 @@ def submit_answer_endpoint(
         session_id=session_id,
         question_id=question_id,
         payload=payload,
+        settings=settings,
     )
 
 

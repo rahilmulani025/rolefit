@@ -15,6 +15,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { getClientAccessToken } from "@/lib/auth/session-token";
 import { listAnalyses, type AnalysisSummaryItem } from "@/services/analyses";
 import {
+  getCandidateProfileForResume,
+  type CandidateProfile,
+} from "@/services/candidate-profiles";
+import {
   createInterviewSession,
   formatInterviewError,
   type ContextType,
@@ -24,21 +28,34 @@ import {
 } from "@/services/interviews";
 import { listResumes, type Resume } from "@/services/resumes";
 
+type ResumeWithProfile = {
+  resume: Resume;
+  profile: CandidateProfile;
+};
+
 function NewInterviewWizardInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const preselectedAnalysisId = searchParams.get("analysisId");
+  const preselectedProfileId = searchParams.get("profileId");
   const preselectedTopic = searchParams.get("topic");
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [loading, setLoading] = useState(true);
   const [analyses, setAnalyses] = useState<AnalysisSummaryItem[]>([]);
   const [resumes, setResumes] = useState<Resume[]>([]);
+  const [resumeProfiles, setResumeProfiles] = useState<ResumeWithProfile[]>([]);
 
   const [contextType, setContextType] = useState<ContextType>(
-    preselectedTopic ? "role_only" : "job_analysis",
+    preselectedProfileId
+      ? "resume_profile"
+      : preselectedTopic
+        ? "role_only"
+        : "job_analysis",
   );
   const [analysisId, setAnalysisId] = useState<string>(preselectedAnalysisId ?? "");
+  const [candidateProfileId, setCandidateProfileId] = useState<string>(preselectedProfileId ?? "");
+  const [focusTopic, setFocusTopic] = useState(preselectedTopic ?? "");
   const [targetRole, setTargetRole] = useState(
     preselectedTopic ? `Topic Practice: ${preselectedTopic}` : "",
   );
@@ -54,7 +71,11 @@ function NewInterviewWizardInner() {
   const [questionCount, setQuestionCount] = useState<5 | 10 | 15 | 20>(10);
   const [practiceMode, setPracticeMode] = useState<PracticeMode>("self_paced");
   const [adaptiveFollowups, setAdaptiveFollowups] = useState(true);
+  const [defaultInputMode, setDefaultInputMode] = useState<"text" | "voice">("text");
+  const [readQuestionsAloud, setReadQuestionsAloud] = useState(false);
+  const [speechRate, setSpeechRate] = useState(1.0);
   const [consent, setConsent] = useState(false);
+  const [adaptiveConsent, setAdaptiveConsent] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,11 +89,32 @@ function NewInterviewWizardInner() {
           listResumes(token, { limit: 20, offset: 0 }),
         ]),
       )
-      .then(([anaRes, resRes]) => {
+      .then(async ([anaRes, resRes]) => {
         if (cancelled) return;
         setAnalyses(anaRes.items);
         setResumes(resRes.items);
-        if (preselectedTopic) {
+
+        const token = await getClientAccessToken();
+        const profileResults = await Promise.all(
+          resRes.items.slice(0, 10).map(async (r) => {
+            try {
+              const profile = await getCandidateProfileForResume(token, r.id);
+              return { resume: r, profile };
+            } catch {
+              return null;
+            }
+          }),
+        );
+        if (cancelled) return;
+        const loadedProfiles = profileResults.filter(
+          (item): item is ResumeWithProfile => item !== null,
+        );
+        setResumeProfiles(loadedProfiles);
+
+        if (preselectedProfileId) {
+          setContextType("resume_profile");
+          setCandidateProfileId(preselectedProfileId);
+        } else if (preselectedTopic) {
           setContextType("role_only");
         } else if (preselectedAnalysisId) {
           setContextType("job_analysis");
@@ -80,6 +122,9 @@ function NewInterviewWizardInner() {
         } else if (anaRes.items.length > 0) {
           setContextType("job_analysis");
           setAnalysisId(anaRes.items[0].id);
+        } else if (loadedProfiles.length > 0) {
+          setContextType("resume_profile");
+          setCandidateProfileId(loadedProfiles[0].profile.id);
         } else {
           setContextType("role_only");
         }
@@ -93,18 +138,22 @@ function NewInterviewWizardInner() {
     return () => {
       cancelled = true;
     };
-  }, [preselectedAnalysisId, preselectedTopic]);
+  }, [preselectedAnalysisId, preselectedProfileId, preselectedTopic]);
 
   const selectedAnalysis = analyses.find((a) => a.id === analysisId) ?? null;
+  const selectedResumeProfile =
+    resumeProfiles.find((rp) => rp.profile.id === candidateProfileId) ?? null;
 
   function canProceedStep1(): boolean {
     if (contextType === "job_analysis") return Boolean(analysisId);
+    if (contextType === "resume_profile") return Boolean(candidateProfileId);
     if (contextType === "role_only") return targetRole.trim().length >= 2;
     return false;
   }
 
   async function handleCreateInterview() {
     if (!consent || submitting) return;
+    if (difficulty === "adaptive" && !adaptiveConsent) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -112,15 +161,25 @@ function NewInterviewWizardInner() {
       const session = await createInterviewSession(token, {
         context_type: contextType,
         analysis_id: contextType === "job_analysis" ? analysisId : null,
-        target_role: contextType === "role_only" ? targetRole.trim() : null,
-        company: contextType === "role_only" ? company.trim() || null : null,
-        job_description: contextType === "role_only" ? jobDescription.trim() || null : null,
+        candidate_profile_id: contextType === "resume_profile" ? candidateProfileId : null,
+        target_role: contextType === "job_analysis" ? null : targetRole.trim() || null,
+        company: contextType === "job_analysis" ? null : company.trim() || null,
+        job_description: contextType === "job_analysis" ? null : jobDescription.trim() || null,
+        focus_topic: focusTopic.trim() || null,
         interview_type: interviewType,
         difficulty,
         primary_question_count: questionCount,
         practice_mode: practiceMode,
         adaptive_followups_enabled: adaptiveFollowups,
         max_followups: adaptiveFollowups ? 3 : 0,
+        adaptive_difficulty_consent: difficulty === "adaptive" ? adaptiveConsent : false,
+        voice_preferences: {
+          input_mode: defaultInputMode,
+          read_questions_aloud: readQuestionsAloud,
+          speech_language: "en-US",
+          speech_rate: speechRate,
+          require_transcript_review: true,
+        },
         external_processing_consent: true,
       });
       router.push(`/interviews/${session.id}`);
@@ -169,7 +228,7 @@ function NewInterviewWizardInner() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-sm">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
               <button
                 type="button"
                 onClick={() => setContextType("job_analysis")}
@@ -181,12 +240,29 @@ function NewInterviewWizardInner() {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-navy">Job Analysis Context</span>
+                  <span className="font-semibold text-navy">Job Analysis</span>
                   <Badge tone="teal">Recommended</Badge>
                 </div>
                 <p className="mt-1 text-xs text-muted">
                   Uses a completed analysis ({analyses.length} available) with matched skills and
-                  identified gaps.
+                  gaps.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setContextType("resume_profile")}
+                disabled={resumeProfiles.length === 0}
+                className={`cursor-pointer rounded-lg border p-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                  contextType === "resume_profile"
+                    ? "border-teal bg-teal/5 ring-1 ring-teal"
+                    : "border-line bg-surface hover:border-navy/40"
+                }`}
+              >
+                <span className="font-semibold text-navy">Resume Profile</span>
+                <p className="mt-1 text-xs text-muted">
+                  Uses a confirmed candidate profile ({resumeProfiles.length} available) without a
+                  job analysis.
                 </p>
               </button>
 
@@ -211,6 +287,39 @@ function NewInterviewWizardInner() {
                 </p>
               </button>
             </div>
+
+            {contextType === "resume_profile" && resumeProfiles.length > 0 && (
+              <div className="space-y-3">
+                <div>
+                  <label htmlFor="iv-profile" className="mb-1.5 block text-xs font-medium text-navy">
+                    Select resume &amp; candidate profile
+                  </label>
+                  <select
+                    id="iv-profile"
+                    value={candidateProfileId}
+                    onChange={(e) => setCandidateProfileId(e.target.value)}
+                    className="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink"
+                  >
+                    {resumeProfiles.map(({ resume, profile }) => (
+                      <option key={profile.id} value={profile.id}>
+                        {resume.display_name} — Status: {profile.review_status}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="iv-rp-role" className="mb-1 block text-xs font-medium text-navy">
+                    Target job role (optional)
+                  </label>
+                  <Input
+                    id="iv-rp-role"
+                    placeholder="e.g., Backend Engineer (defaults to your profile role)"
+                    value={targetRole}
+                    onChange={(e) => setTargetRole(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
 
             {contextType === "job_analysis" && analyses.length > 0 && (
               <div>
@@ -270,6 +379,21 @@ function NewInterviewWizardInner() {
                     onChange={(e) => setJobDescription(e.target.value)}
                   />
                 </div>
+              </div>
+            )}
+
+            {focusTopic.trim() && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-teal/30 bg-teal/5 px-3 py-2 text-xs">
+                <span>
+                  <strong className="text-navy">Targeted topic:</strong> {focusTopic}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFocusTopic("")}
+                  className="cursor-pointer text-muted hover:text-navy"
+                >
+                  Clear
+                </button>
               </div>
             )}
 
@@ -388,6 +512,47 @@ function NewInterviewWizardInner() {
               </div>
             </label>
 
+            <div className="grid gap-3 rounded-lg border border-line bg-canvas p-3 sm:grid-cols-3">
+              <div>
+                <label htmlFor="iv-input-mode" className="mb-1 block font-medium text-navy">
+                  Default answer mode
+                </label>
+                <select
+                  id="iv-input-mode"
+                  value={defaultInputMode}
+                  onChange={(e) => setDefaultInputMode(e.target.value as "text" | "voice")}
+                  className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs text-ink"
+                >
+                  <option value="text">Text input</option>
+                  <option value="voice">Voice recording + transcript</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="iv-speech-rate" className="mb-1 block font-medium text-navy">
+                  Question speech speed
+                </label>
+                <select
+                  id="iv-speech-rate"
+                  value={speechRate}
+                  onChange={(e) => setSpeechRate(Number(e.target.value))}
+                  className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs text-ink"
+                >
+                  <option value={0.85}>0.85x (Slower)</option>
+                  <option value={1}>1.0x (Normal)</option>
+                  <option value={1.2}>1.2x (Faster)</option>
+                </select>
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 pt-4">
+                <input
+                  type="checkbox"
+                  checked={readQuestionsAloud}
+                  onChange={(e) => setReadQuestionsAloud(e.target.checked)}
+                  className="size-4 accent-teal"
+                />
+                <span className="font-medium text-navy">Auto-read questions aloud</span>
+              </label>
+            </div>
+
             <div className="flex items-center justify-between pt-2">
               <Button variant="outline" size="md" onClick={() => setStep(1)}>
                 Back
@@ -416,13 +581,21 @@ function NewInterviewWizardInner() {
                 <span className="font-semibold text-navy">Context: </span>
                 {contextType === "job_analysis" && selectedAnalysis
                   ? `Job Analysis — ${selectedAnalysis.role_title}${selectedAnalysis.company_name ? ` (${selectedAnalysis.company_name})` : ""}`
-                  : `Role-Only — ${targetRole}${company ? ` (${company})` : ""}`}
+                  : contextType === "resume_profile" && selectedResumeProfile
+                    ? `Resume Profile — ${selectedResumeProfile.resume.display_name}`
+                    : `Role-Only — ${targetRole}${company ? ` (${company})` : ""}`}
               </p>
+              {focusTopic.trim() && (
+                <p>
+                  <span className="font-semibold text-navy">Targeted topic: </span>
+                  {focusTopic.trim()}
+                </p>
+              )}
               <p>
                 <span className="font-semibold text-navy">Configuration: </span>
                 {interviewType.replace(/_/g, " ")} · {difficulty} · {questionCount} primary
                 questions (~{questionCount * 3} min estimated) ·{" "}
-                {practiceMode.replace(/_/g, " ")}
+                {practiceMode.replace(/_/g, " ")} · Default input: {defaultInputMode}
               </p>
               <p>
                 <span className="font-semibold text-navy">Adaptive follow-ups: </span>
@@ -435,10 +608,26 @@ function NewInterviewWizardInner() {
               <p>
                 RoleFit sends minimized role and qualification context (excluding personal contact
                 information) to the configured AI provider to generate tailored questions. If
-                adaptive follow-ups are enabled, submitted answers may also be processed to generate
-                follow-up prompts. Detailed AI performance scoring activates in Milestone 9.
+                adaptive follow-ups or adaptive difficulty are enabled, submitted answers may also
+                be assessed during the session.
               </p>
             </div>
+
+            {difficulty === "adaptive" && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-teal/30 bg-teal/5 p-3 text-ink">
+                <input
+                  type="checkbox"
+                  checked={adaptiveConsent}
+                  onChange={(e) => setAdaptiveConsent(e.target.checked)}
+                  disabled={submitting}
+                  className="mt-0.5 size-4 accent-teal"
+                />
+                <span>
+                  I understand adaptive difficulty performs formative AI assessments on my submitted
+                  answers during the interview to adjust future unattempted questions.
+                </span>
+              </label>
+            )}
 
             <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-canvas p-3 text-ink">
               <input
@@ -467,7 +656,7 @@ function NewInterviewWizardInner() {
                 variant="primary"
                 size="md"
                 loading={submitting}
-                disabled={!consent || submitting}
+                disabled={!consent || (difficulty === "adaptive" && !adaptiveConsent) || submitting}
                 onClick={() => void handleCreateInterview()}
                 leftIcon={<Sparkles className="size-4" />}
               >

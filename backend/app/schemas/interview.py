@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.ai.schemas.interview import (
+    AnswerInputMode,
     AnswerStatus,
     ContextType,
     DifficultyLevel,
@@ -12,7 +13,30 @@ from app.ai.schemas.interview import (
     PracticeMode,
     QuestionCategory,
     SessionStatus,
+    VoicePreferences,
 )
+
+
+class AnswerInputMetadata(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    transcription_provider: str | None = Field(default=None, max_length=32)
+    transcription_model: str | None = Field(default=None, max_length=128)
+    audio_duration_seconds: float | None = Field(default=None, ge=0.0, le=600.0)
+    transcript_edited: bool = False
+
+
+class AdaptiveDecisionSummary(BaseModel):
+    id: UUID
+    triggering_answer_id: UUID
+    policy_version: str
+    recent_average_score: float | None = None
+    previous_difficulty: str
+    new_difficulty: str
+    reason_code: str
+    affected_question_id: UUID | None = None
+    application_status: str
+    created_at: datetime
 
 
 class PublicInterviewQuestionResponse(BaseModel):
@@ -30,6 +54,8 @@ class PublicInterviewQuestionResponse(BaseModel):
     estimated_answer_duration_seconds: int = 180
     answer_text: str = ""
     answer_status: AnswerStatus = "unanswered"
+    input_mode: AnswerInputMode = "typed"
+    input_metadata: AnswerInputMetadata = Field(default_factory=AnswerInputMetadata)
     answer_revision: int = 1
     submitted_at: datetime | None = None
     created_at: datetime
@@ -61,10 +87,14 @@ class InterviewSessionDetailResponse(InterviewSessionSummaryResponse):
     candidate_profile_id: UUID | None = None
     analysis_id: UUID | None = None
     resume_version_id: UUID | None = None
+    focus_topic: str | None = None
+    current_difficulty: str = "intermediate"
     adaptive_followups_enabled: bool
     max_followups: int
+    voice_preferences: VoicePreferences = Field(default_factory=VoicePreferences)
     current_question_id: UUID | None = None
     warnings: list[str] = Field(default_factory=list)
+    adaptive_decisions: list[AdaptiveDecisionSummary] = Field(default_factory=list)
     questions: list[PublicInterviewQuestionResponse] = Field(default_factory=list)
 
 
@@ -80,6 +110,8 @@ class InterviewAnswerSaveRequest(BaseModel):
 
     answer_text: str = Field(max_length=12000)
     expected_revision: int | None = Field(default=None, ge=1)
+    input_mode: AnswerInputMode | None = None
+    input_metadata: AnswerInputMetadata | None = None
 
 
 class InterviewAnswerSubmitRequest(BaseModel):
@@ -87,6 +119,8 @@ class InterviewAnswerSubmitRequest(BaseModel):
 
     answer_text: str = Field(min_length=1, max_length=12000)
     expected_revision: int | None = Field(default=None, ge=1)
+    input_mode: AnswerInputMode | None = None
+    input_metadata: AnswerInputMetadata | None = None
 
 
 class InterviewFollowupRequest(BaseModel):

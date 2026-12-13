@@ -186,6 +186,12 @@ def build_interview_context_snapshot(
             "gap_topics": [],
         }
 
+    if config.focus_topic and config.focus_topic.strip():
+        ft = config.focus_topic.strip()[:200]
+        snapshot["focus_topic"] = ft
+        existing_topics = [t for t in snapshot.get("focus_topics", []) if t.lower() != ft.lower()]
+        snapshot["focus_topics"] = [ft, *existing_topics]
+
     if resume_version_id is not None:
         rv = opt_repo.get_resume_version_for_user(session, user_id, resume_version_id)
         if rv is None:

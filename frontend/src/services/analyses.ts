@@ -209,7 +209,7 @@ export function createAnalysis(
     method: "POST",
     accessToken,
     json: payload,
-    timeoutMs: 90_000,
+    timeoutMs: 120_000,
     signal,
   });
 }
@@ -272,7 +272,7 @@ export function reanalyzeJob(
         consent_external_ai: options.consentExternalAi,
         allow_fallback: Boolean(options.allowFallback),
       },
-      timeoutMs: 90_000,
+      timeoutMs: 120_000,
       signal,
     },
   );

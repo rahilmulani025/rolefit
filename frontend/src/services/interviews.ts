@@ -167,7 +167,7 @@ export async function createInterviewSession(
       method: "POST",
       accessToken,
       json: payload,
-      timeoutMs: 90_000,
+      timeoutMs: 120_000,
     },
   );
 }
@@ -264,7 +264,7 @@ export async function submitInterviewAnswer(
   return apiRequest(
     `/api/v1/interview-sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(questionId)}/submit`,
     (v) => v as InterviewSessionDetail,
-    { method: "POST", accessToken, json: payload, timeoutMs: 90_000 },
+    { method: "POST", accessToken, json: payload, timeoutMs: 120_000 },
   );
 }
 

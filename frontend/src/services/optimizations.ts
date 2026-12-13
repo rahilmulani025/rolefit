@@ -306,7 +306,7 @@ export async function generateOptimizationSession(
       method: "POST",
       accessToken,
       json: payload,
-      timeoutMs: 90_000,
+      timeoutMs: 120_000,
     },
   );
 }
@@ -375,7 +375,7 @@ export async function regenerateRecommendation(
       method: "POST",
       accessToken,
       json: payload,
-      timeoutMs: 90_000,
+      timeoutMs: 120_000,
     },
   );
 }

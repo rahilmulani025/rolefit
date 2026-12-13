@@ -297,7 +297,7 @@ export function generateCandidateProfile(
         consent_external_ai: options.consentExternalAi,
         allow_fallback: Boolean(options.allowFallback),
       },
-      timeoutMs: 90_000,
+      timeoutMs: 120_000,
       signal,
     },
   );
@@ -382,7 +382,7 @@ export function regenerateCandidateProfile(
         consent_external_ai: options.consentExternalAi,
         allow_fallback: Boolean(options.allowFallback),
       },
-      timeoutMs: 90_000,
+      timeoutMs: 120_000,
       signal,
     },
   );

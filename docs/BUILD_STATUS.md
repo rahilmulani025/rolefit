@@ -1,6 +1,7 @@
 # Build status
 
-**Milestone M11.4 · Render Backend Deployment Complete (Ready for Vercel Frontend Deployment)**  
+**Milestone M11.4 · Vercel and Render live. Production authentication acceptance in progress.**
+
 **Repository: `https://github.com/rahilmulani025/rolefit` (`main`) · Backend URL: `https://rolefit-api-lo8j.onrender.com`**
 
 ## Render Backend Status (`rolefit-api` / `srv-dcf6on0473hc739ktsfg`)
@@ -12,8 +13,14 @@
 - **Logs:** Clean `info`-level logs; zero tracebacks, TLS errors, or exposed secrets.
 - **GitHub Actions CI:** Run `49094678060` (`frontend`, `backend`, `postgres-integration`) passed.
 
+## Production registration diagnosis and verification
+
+- On December 13, 2026, local and remote `main` started at `bdabd8a`. Submitting valid details at the production signup form displayed `Authentication is not configured in this environment.` The deployed Vercel bundle contained `http://localhost:3000https://rolefit-mu.vercel.app` as `NEXT_PUBLIC_SITE_URL`. The signup form rejected this value while building its confirmation redirect, before calling Supabase Auth.
+- Replaced the Vercel Production value with `https://rolefit-mu.vercel.app`, rebuilt `main`, and verified the live signup bundle uses that exact origin. The existing Supabase project and deployed publishable key returned HTTP 200 for Auth settings, with email signup enabled and auto-confirm off. Supabase URL Configuration showed the production Site URL and the exact confirmation and recovery routes for both production and localhost.
+- The corrected frontend reached the inbox screen. Hosted Supabase created the authorized test user and recorded the send. Brevo marked the confirmation email `Delivered`. Opening the email link and verifying the signed-in flows are tracked separately.
+- Render liveness and readiness returned HTTP 200. Guest `/api/v1/auth/me` returned 401. CORS preflight returned HTTP 200 for the exact production frontend origin. The guest dashboard redirected to login with the original route as its `next` value.
+- Frontend lint, TypeScript, production build, and all 18 tests passed. The added test verifies that a concatenated site URL is rejected and a valid production origin generates both auth routes.
+
 ## Remaining Before Final Release
 
-1. Deploy `frontend/` to Vercel with `NEXT_PUBLIC_API_BASE_URL=https://rolefit-api-lo8j.onrender.com`.
-2. Update Supabase Auth `Site URL` / Redirect URLs and Render `CORS_ALLOWED_ORIGINS` with the assigned Vercel HTTPS origin.
-3. Run hosted authenticated E2E verification (JWT profile, private storage, Gemini, Groq Whisper STT, and 2-account walkthrough).
+Complete production authentication acceptance, then run the broader hosted storage, AI, speech, and two-account walkthrough separately.

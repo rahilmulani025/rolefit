@@ -26,9 +26,12 @@ Configure in Render/Railway (never commit secrets):
 
 ## Frontend Environment Variables
 Configure in Vercel:
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-- `NEXT_PUBLIC_API_BASE_URL=https://<your-backend-domain>`
+- `NEXT_PUBLIC_SUPABASE_URL` uses the existing Supabase project origin.
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` uses that same project's publishable key.
+- `NEXT_PUBLIC_API_BASE_URL=https://rolefit-api-lo8j.onrender.com` uses the backend origin. The client supplies `/api/v1` in endpoint paths.
+- `NEXT_PUBLIC_SITE_URL=https://rolefit-mu.vercel.app` uses the exact public frontend origin. Replace any earlier localhost value in the Production scope and redeploy. Next.js inlines these public values at build time. A concatenated localhost and production URL prevents signup and recovery from constructing email redirects.
+
+In Supabase Auth URL Configuration, set the Site URL to the production origin. Keep the exact production `/auth/confirm` and `/reset-password` URLs and the matching `http://localhost:3000` development URLs allowlisted. Keep email confirmation enabled. The existing Brevo templates use `{{ .RedirectTo }}#token_hash={{ .TokenHash }}` so the application can redeem the token when the user submits the form.
 
 ## Controlled Database Migration Strategy
 1. Never run Alembic automatically from web worker replicas on startup.

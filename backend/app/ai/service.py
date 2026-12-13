@@ -43,7 +43,11 @@ class AIService:
                 model=request.model,
                 temperature=request.temperature,
                 max_output_tokens=request.max_output_tokens,
-                timeout_seconds=min(request.timeout_seconds, remaining),
+                timeout_seconds=(
+                    min(request.timeout_seconds, remaining)
+                    if request.timeout_seconds is not None
+                    else remaining
+                ),
             )
             try:
                 result = provider.generate_structured(bounded_request)

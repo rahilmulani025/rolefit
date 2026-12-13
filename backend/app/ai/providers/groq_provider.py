@@ -35,7 +35,7 @@ class GroqProvider(AIProvider):
         model = (request.model or "").strip() or self.default_model
         client = groq.Groq(
             api_key=self._api_key,
-            timeout=request.timeout_seconds,
+            timeout=request.timeout_seconds or 60.0,
             max_retries=0,
         )
         schema_json = json.dumps(request.response_schema.model_json_schema())

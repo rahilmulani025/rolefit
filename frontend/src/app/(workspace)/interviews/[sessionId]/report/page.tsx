@@ -256,7 +256,7 @@ export default function InterviewReportPage() {
       </div>
 
       <PageHeader
-        eyebrow={`AI Practice Report · ${report.scoring_methodology_version}`}
+        eyebrow={`${run.status === "partially_completed" ? "Provisional Report · " : ""}AI Practice Report · ${report.scoring_methodology_version}`}
         title={report.target_role}
         description={`${report.company ? `${report.company} · ` : ""}${report.interview_type.replace(/_/g, " ")} · ${report.difficulty} · Evaluated ${new Date(report.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`}
         actions={
@@ -278,9 +278,15 @@ export default function InterviewReportPage() {
         <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-ink">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
           <span>
-            This report is partially completed ({run.evaluated_answer_count}/
-            {run.total_eligible_answers} eligible answers evaluated). Use Retry above to score
-            remaining items.
+            <strong>Provisional partial evaluation:</strong> {run.evaluated_answer_count} of{" "}
+            {run.total_eligible_answers} submitted answers evaluated (
+            {run.total_eligible_answers > 0
+              ? Math.round((run.evaluated_answer_count / run.total_eligible_answers) * 100)
+              : 0}
+            % evaluation completion; {run.failed_answer_count} failed). These provisional metrics
+            are not final interview scores until all submitted answers are evaluated—use{" "}
+            <strong>Retry failed</strong> above to evaluate remaining answers while preserving
+            completed scores.
           </span>
         </div>
       )}
@@ -289,30 +295,41 @@ export default function InterviewReportPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Primary Answer Quality</CardDescription>
+            <CardDescription>
+              {run.status === "partially_completed"
+                ? "Provisional Primary Quality"
+                : "Primary Answer Quality"}
+            </CardDescription>
             <CardTitle className="text-2xl text-teal">
               {formatScoreOrUnavailable(report.primary_answer_quality)}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0 text-xs text-muted">
-            Mean score of evaluated submitted primary answers.
+            {run.status === "partially_completed"
+              ? `Provisional mean across ${run.evaluated_answer_count} of ${run.total_eligible_answers} evaluated answers.`
+              : "Mean score of evaluated submitted primary answers."}
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Primary Answer Coverage</CardDescription>
+            <CardDescription>Answer Submission Coverage</CardDescription>
             <CardTitle className="text-2xl text-navy">
               {report.primary_answer_coverage.toFixed(1)}%
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0 text-xs text-muted">
             {report.completion_statistics.answered_questions ?? 0} of{" "}
-            {report.completion_statistics.primary_questions ?? 0} primary questions submitted.
+            {report.completion_statistics.primary_questions ?? 0} primary questions submitted ·{" "}
+            {run.evaluated_answer_count}/{run.total_eligible_answers} eligible answers evaluated.
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Coverage-Adjusted Score</CardDescription>
+            <CardDescription>
+              {run.status === "partially_completed"
+                ? "Provisional Coverage-Adjusted"
+                : "Coverage-Adjusted Score"}
+            </CardDescription>
             <CardTitle className="text-2xl text-navy">
               {formatScoreOrUnavailable(report.primary_coverage_adjusted_score)}
             </CardTitle>

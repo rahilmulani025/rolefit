@@ -268,9 +268,14 @@ export default function PerformancePage() {
                           {rep.interview_type.replace(/_/g, " ")} · {rep.difficulty}
                         </CardDescription>
                       </div>
-                      <Badge tone="teal">
-                        {formatScoreOrUnavailable(rep.primary_answer_quality)}
-                      </Badge>
+                      <div className="flex items-center gap-1.5">
+                        {rep.evaluation_status === "partially_completed" && (
+                          <Badge tone="warning">Provisional</Badge>
+                        )}
+                        <Badge tone="teal">
+                          {formatScoreOrUnavailable(rep.primary_answer_quality)}
+                        </Badge>
+                      </div>
                     </div>
                   </CardHeader>
                   <CardContent className="flex items-center justify-between gap-2 text-xs text-muted">

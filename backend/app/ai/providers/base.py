@@ -13,7 +13,7 @@ class StructuredGenerationRequest:
     model: str | None = None
     temperature: float = 0.0
     max_output_tokens: int = 4096
-    timeout_seconds: float = 60.0
+    timeout_seconds: float | None = None
 
 
 @dataclass(frozen=True)

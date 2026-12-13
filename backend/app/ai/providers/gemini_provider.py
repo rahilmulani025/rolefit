@@ -47,7 +47,9 @@ class GeminiProvider(AIProvider):
             max_output_tokens=request.max_output_tokens,
             response_mime_type="application/json",
             thinking_config=types.ThinkingConfig(thinking_budget=256),
-            http_options=types.HttpOptions(timeout=max(1000, int(request.timeout_seconds * 1000))),
+            http_options=types.HttpOptions(
+                timeout=max(1000, int((request.timeout_seconds or 60.0) * 1000))
+            ),
         )
 
         started = time.monotonic()

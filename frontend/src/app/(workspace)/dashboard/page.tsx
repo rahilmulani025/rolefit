@@ -2,6 +2,7 @@ import { DashboardView } from "@/features/dashboard/dashboard-view";
 import { requireWorkspaceUser } from "@/lib/auth/server";
 import { loadWorkspaceProfile } from "@/lib/auth/workspace-profile";
 import { listAnalyses, type AnalysisSummaryItem } from "@/services/analyses";
+import { listInterviewSessions, type InterviewSessionSummary } from "@/services/interviews";
 import { listResumeVersions } from "@/services/optimizations";
 import { listResumes, type Resume } from "@/services/resumes";
 
@@ -18,15 +19,18 @@ export default async function DashboardPage() {
   let recentAnalyses: AnalysisSummaryItem[] = [];
   let analysesUnavailable = false;
   let savedVersionsTotal = 0;
+  let interviewTotal = 0;
+  let recentInterviews: InterviewSessionSummary[] = [];
 
   try {
     const { data } = await client.auth.getSession();
     const token = data.session?.access_token ?? "";
     if (token) {
-      const [resList, anaList, verList] = await Promise.allSettled([
+      const [resList, anaList, verList, ivList] = await Promise.allSettled([
         listResumes(token, { limit: 3, offset: 0 }),
         listAnalyses(token, { limit: 3, offset: 0 }),
         listResumeVersions(token, { limit: 1, offset: 0 }),
+        listInterviewSessions(token, { limit: 5, offset: 0 }),
       ]);
       if (resList.status === "fulfilled") {
         resumeTotal = resList.value.total;
@@ -42,6 +46,10 @@ export default async function DashboardPage() {
       }
       if (verList.status === "fulfilled") {
         savedVersionsTotal = verList.value.total;
+      }
+      if (ivList.status === "fulfilled") {
+        interviewTotal = ivList.value.total;
+        recentInterviews = ivList.value.items;
       }
     } else {
       resumesUnavailable = true;
@@ -63,6 +71,8 @@ export default async function DashboardPage() {
       recentAnalyses={recentAnalyses}
       analysesUnavailable={analysesUnavailable}
       savedVersionsTotal={savedVersionsTotal}
+      interviewTotal={interviewTotal}
+      recentInterviews={recentInterviews}
     />
   );
 }

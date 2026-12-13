@@ -36,6 +36,7 @@ import {
   type Resume,
 } from "@/services/resumes";
 import { type AnalysisSummaryItem } from "@/services/analyses";
+import { type InterviewSessionSummary } from "@/services/interviews";
 
 const nextSteps = [
   {
@@ -71,6 +72,8 @@ export function DashboardView({
   recentAnalyses,
   analysesUnavailable,
   savedVersionsTotal = 0,
+  interviewTotal = 0,
+  recentInterviews = [],
 }: {
   name: string | null;
   profileUnavailable: boolean;
@@ -81,9 +84,16 @@ export function DashboardView({
   recentAnalyses: AnalysisSummaryItem[];
   analysesUnavailable: boolean;
   savedVersionsTotal?: number;
+  interviewTotal?: number;
+  recentInterviews?: InterviewSessionSummary[];
 }) {
   const [sampleOpen, setSampleOpen] = useState(false);
   const latestAnalysis = recentAnalyses[0] ?? null;
+  const activeInterview =
+    recentInterviews.find(
+      (s) => s.status === "in_progress" || s.status === "paused" || s.status === "ready",
+    ) ?? null;
+  const completedInterviews = recentInterviews.filter((s) => s.status === "completed").length;
 
   return (
     <div className="space-y-8">
@@ -214,19 +224,27 @@ export function DashboardView({
                 <MessageSquareText className="size-4 text-teal" aria-hidden="true" />
                 <span>Interview summary</span>
               </CardTitle>
-              <Badge tone="neutral">Planned</Badge>
+              <Badge tone={interviewTotal > 0 ? "teal" : "neutral"}>
+                {interviewTotal > 0 ? `${interviewTotal} started` : "Ready"}
+              </Badge>
             </div>
             <CardDescription>
-              Practice history will appear once interviews are available.
+              {activeInterview
+                ? `In progress: ${activeInterview.target_role} (${activeInterview.answered_count}/${activeInterview.primary_question_count})`
+                : interviewTotal > 0
+                  ? `${completedInterviews} completed · AI evaluation activates in M9.`
+                  : "Practice tailored technical and behavioral mock interviews."}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex items-center justify-between gap-2 pt-0">
-            <span className="text-xs text-muted">Practice activates in M8</span>
+            <Link href="/interviews" className="text-xs text-muted hover:underline">
+              {interviewTotal > 0 ? "View sessions" : "Start interview"}
+            </Link>
             <Link
-              href="/interviews"
+              href={activeInterview ? `/interviews/${activeInterview.id}` : "/interviews/new"}
               className="text-xs font-semibold text-navy hover:underline"
             >
-              View module →
+              {activeInterview ? "Continue →" : "New interview →"}
             </Link>
           </CardContent>
         </Card>

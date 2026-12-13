@@ -52,7 +52,7 @@ const navGroups: NavGroup[] = [
     heading: "Preparation",
     items: [
       { href: "/builder", label: "Resume Builder", icon: Layers },
-      { href: "/interviews", label: "Mock Interviews", icon: MessageSquareText, badge: "M8" },
+      { href: "/interviews", label: "Mock Interviews", icon: MessageSquareText },
       { href: "/performance", label: "Performance", icon: BarChart3, badge: "M9" },
     ],
   },

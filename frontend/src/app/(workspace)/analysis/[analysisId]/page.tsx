@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Info,
   Layers,
+  MessageSquareText,
   MinusCircle,
   RefreshCw,
   Trash2,
@@ -16,7 +17,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -367,6 +368,13 @@ export default function AnalysisDetailPage() {
             >
               Optimize resume
             </Button>
+            <Link
+              href={`/interviews/new?analysisId=${analysis.id}`}
+              className={buttonClassName({ variant: "outline", size: "sm" })}
+            >
+              <MessageSquareText className="size-4 text-teal" aria-hidden="true" />
+              <span>Mock interview</span>
+            </Link>
           </div>
         }
       />

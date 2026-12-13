@@ -111,6 +111,9 @@ export async function apiRequest<T>(
     const parsed = await parseErrorBody(response);
     throw new ApiError(response.status, parsed.code, parsed.message);
   }
+  if (response.status === 204 || response.status === 205) {
+    return decode(undefined);
+  }
   const responseBody: unknown = await response.json();
   return decode(responseBody);
 }

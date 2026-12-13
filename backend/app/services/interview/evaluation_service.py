@@ -236,8 +236,9 @@ def _execute_batches_and_finalize(
     difficulty = str(cfg.get("difficulty", "intermediate"))
     evals_by_qid = dict(existing_evals)
 
-    for start in range(0, len(target_items), EVAL_BATCH_SIZE):
-        chunk = target_items[start : start + EVAL_BATCH_SIZE]
+    batch_size = 1 if settings.ai_provider == "gemini" else EVAL_BATCH_SIZE
+    for start in range(0, len(target_items), batch_size):
+        chunk = target_items[start : start + batch_size]
         batch_out = evaluate_answer_batch(
             target_role=iv_session.target_role,
             difficulty=difficulty,
@@ -579,6 +580,9 @@ def retry_evaluation_run(
             evals_by_qid=existing_evals,
         )
 
+    provider, model = _active_provider_and_model(settings)
+    run.provider = provider
+    run.model = model
     report, updated_evals = _execute_batches_and_finalize(
         session,
         user_id=user_id,
@@ -701,12 +705,15 @@ def get_performance_overview(
     successful_rows = [
         (r, s, er)
         for r, s, er in rows
-        if er.status in ("completed", "partial") and er.evaluated_answer_count > 0
+        if er.status in ("completed", "partial", "partially_completed")
+        and er.evaluated_answer_count > 0
     ]
     successfully_evaluated_count = sum(
         1 for _r, _s, er in successful_rows if er.status == "completed"
     )
-    partially_evaluated_count = sum(1 for _r, _s, er in successful_rows if er.status == "partial")
+    partially_evaluated_count = sum(
+        1 for _r, _s, er in successful_rows if er.status in ("partial", "partially_completed")
+    )
     failed_evaluations_count = sum(
         1
         for _r, _s, er in rows

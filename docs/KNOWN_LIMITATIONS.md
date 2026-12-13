@@ -1,8 +1,9 @@
 # RoleFit Known Limitations
 
-1. **Groq LLM Quota:** `openai/gpt-oss-120b` returned `rate_limit_exceeded` during M9/M10/M11 live evaluation retries (`59201379-7877-4787-a522-a8892ad13e9e`); live M9 evaluation and live adaptive LLM question replacement await quota refresh.
-2. **Hardware Microphone Walkthrough:** Live transcription was verified using a synthesized local WAV (`whisper-large-v3-turbo`), while physical microphone capture in a real browser awaits manual owner hardware testing.
-3. **Docker & Disposable Postgres CI:** Docker Desktop daemon was not running on the local Windows host, so `backend/Dockerfile` runtime and `test_postgres_integration.py` await execution in CI or with Docker Desktop started.
-4. **Two-Account Brevo Email Walkthrough:** Hosted forced RLS isolation across all 19 tables was verified directly against the DB, while the formal two-account Brevo email confirmation/recovery link walkthrough remains deferred.
-5. **DOCX Visual Layout:** DOCX text preservation and structure were verified via `python-docx`; visual layout in Microsoft Word/LibreOffice was not inspected.
-6. **OCR:** Image-only/scanned PDFs return an actionable warning rather than running OCR.
+1. **Gemini Latency on Complex Schemas:** `gemini-3.5-flash` evaluated Q1 (`80.0`) and Q4 (`90.0`) in M9 run `59201379-7877-4787-a522-a8892ad13e9e` (`partially_completed`, Primary Quality `85.0`, Coverage `60.0%`, Adjusted `51.0`), while Q5 (`behavioral`) and `CandidateProfileData` timed out at `60–90s` (`gemini-3.5-flash-lite` succeeded on `CandidateProfileData` in `2186 ms` but returned transient `ai_provider_unavailable` on `JobRequirementsData`).
+2. **Groq LLM Quota:** `openai/gpt-oss-120b` remains rate-limited (`rate_limit_exceeded`); Groq Whisper (`whisper-large-v3-turbo`) works normally.
+3. **Cloud Deployment Pending Owner Auth:** `gh`, `vercel`, and `render` CLIs are not installed/authenticated locally and no `git remote` is configured, so GitHub publication, Render/Vercel service creation, and hosted E2E await owner account authentication.
+4. **Hardware Microphone Walkthrough:** Live transcription was verified using a synthesized local WAV (`whisper-large-v3-turbo`); physical microphone capture awaits manual owner testing.
+5. **Docker & Disposable Postgres:** Docker Desktop daemon was not running on the local Windows host, so `backend/Dockerfile` runtime and `test_postgres_integration.py` await execution in CI or with Docker Desktop started.
+6. **Two-Account Brevo Email Walkthrough & DOCX Visual Layout:** Hosted RLS isolation across 19 tables passed, while the 2-account Brevo email confirmation walkthrough and Word/LibreOffice DOCX visual layout inspection remain pending.
+7. **OCR:** Image-only/scanned PDFs return an actionable warning rather than running OCR.

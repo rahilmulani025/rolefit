@@ -1,29 +1,29 @@
 # Build status
 
-**Milestone M11.1–M11.3 · Final Integration, QA, Security & Production Readiness (Conditionally Ready — awaiting owner approval for M11.4 deployment)**  
-**Branch: `feat/m11-production-readiness` · Verified locally on December 13, 2026**
+**Milestone M11.4 · Cloud Deployment Preparation & Provider Cutover (Local & Provider Cutover Complete — Awaiting Owner GitHub/Render/Vercel Account Auth for Cloud Push)**  
+**Branch: `feat/m11-cloud-deployment` · Verified locally on December 13, 2026**
 
-## Current implementation (M0–M11.3)
+## Current implementation
 
-- **Database & Migrations (`0009_voice_adaptive_interviews`)**: All 9 migrations applied; `alembic current` → `0009_voice_adaptive_interviews (head)`; `alembic check` clean. Hosted forced RLS isolation verified across all 19 tables under `rolefit_runtime` (`0` rows visible to second account).
-- **Security & Audio Hardening**: Added `X-Request-ID`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and `Permissions-Policy` middleware in `backend/app/main.py`; added pure-Python Ogg Opus and MP4 duration parsers in `backend/app/services/speech/audio_validation.py`.
-- **Production Packaging & CI/CD**: Added `backend/Dockerfile`, `backend/.dockerignore`, and enhanced `.github/workflows/checks.yml` (`npm test`, `ruff format --check .`).
-- **Documentation Suite**: Created [FINAL_ACCEPTANCE_REPORT.md](FINAL_ACCEPTANCE_REPORT.md), [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md), [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md), [TESTING_REPORT.md](TESTING_REPORT.md), [USER_GUIDE.md](USER_GUIDE.md), [DEMO_SCRIPT.md](DEMO_SCRIPT.md), [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md), [RELEASE_NOTES.md](RELEASE_NOTES.md), and [demo_fixtures/README.md](demo_fixtures/README.md).
+- **Active AI Configuration (`backend/.env`, `backend/.env.example`, `render.yaml`)**:
+  - `AI_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.5-flash`, `AI_FALLBACK_PROVIDER=groq`, `AI_FALLBACK_ENABLED=false`, `AI_TIMEOUT_SECONDS=90`.
+  - `STT_PROVIDER=groq`, `STT_ENABLED=true`, `GROQ_STT_MODEL=whisper-large-v3-turbo`.
+  - Added bounded `ThinkingConfig(thinking_budget=256)` and `httpx` timeout mapping in `backend/app/ai/providers/gemini_provider.py`, and `EVAL_BATCH_SIZE=1` in `evaluation_service.py` so per-answer progress persists on retry.
+- **M9 Live Evaluation (`59201379-7877-4787-a522-a8892ad13e9e` on session `e9be91a9-5a75-45fc-964a-717c8d343105`)**:
+  - Retried via `retry_evaluation_run` on Gemini `gemini-3.5-flash`: **2 of 3** submitted primary answers evaluated (`partially_completed`):
+    - **Q1 (`technical`):** `80.0` (`technical_accuracy: 75`, `completeness: 75`, `relevance: 100`, `clarity_and_structure: 75`, `practical_reasoning: 75`) with verbatim answer evidence.
+    - **Q4 (`resume_based`):** `90.0` (`experience_grounding: 100`, `technical_depth: 75`, `relevance: 100`, `problem_solving: 75`, `clarity_and_structure: 100`) with verbatim answer evidence.
+    - **Q5 (`behavioral`):** `failed` (`AI generation timed out. Please try again.`).
+  - **Persisted Report (`4247a86e-1627-4ad5-aba3-9d7dd81ae573`):** `primary_answer_quality: 85.0`, `primary_answer_coverage: 60.0%`, `primary_coverage_adjusted_score: 51.0`.
+- **Gemini Regression Smoke Tests**:
+  - `gemini-3.5-flash`: Interview answer evaluation Q1 (`80.0`, `18265 ms`), Q4 (`90.0`), and synthetic smoke (`12733 ms`) passed; `CandidateProfileData` timed out at 60s.
+  - `gemini-3.5-flash-lite`: `CandidateProfileData` passed in `2186 ms`; `JobRequirementsData` returned transient `ai_provider_unavailable`.
+- **Audio & Deployment Readiness**:
+  - Pure-Python duration parsers verified across all 5 advertised formats (`wav`, `ogg` Opus, `mp4`, `webm` EBML, `mp3`).
+  - `render.yaml`, `backend/Dockerfile`, `frontend/.env.example`, and `.github/workflows/checks.yml` (with `postgres-integration` job) are ready.
 
-## Regression & verification results
+## Genuine Blockers Requiring Owner Action (Before M11.4 Cloud Deployment Completes)
 
-| Check | Result |
-| --- | --- |
-| `uv run --no-sync pytest` (backend) | **101 passed, 1 skipped** (`test_postgres_integration.py` skipped because Docker Desktop daemon is not running locally). |
-| `uv run --no-sync ruff check .` & `ruff format --check .` | **Passed** (`All checks passed!`). |
-| `npm run lint` / `typecheck` / `test` / `build` (frontend) | **Passed** (`17 passed`, `eslint .` 0 errors/warnings, `tsc --noEmit` 0 errors, `next build` clean). |
-| Hosted Alembic & RLS check | `0009_voice_adaptive_interviews (head)`, `alembic check` clean; 19/19 tables isolated under `rolefit_runtime`. |
-| Resume Export Check (3 templates × A4/Letter) | **Passed** (`classic`, `modern`, `graduate` PDF `9.2–17.5ms`, DOCX `63.5–68.5ms`). |
-| Live Groq Whisper STT (`whisper-large-v3-turbo`) | **Passed** (`2875ms` for `8.62s` local WAV, technical terms preserved). |
-| Live Groq LLM M9 retry (`59201379-7877-4787-a522-a8892ad13e9e`) | Groq LLM (`openai/gpt-oss-120b`) remained rate-limited (`failed: 3`, `evaluated: 0`). |
-
-## Pending before external deployment (M11.4–M11.5)
-
-- Owner approval of hosting targets (Vercel + Render/Railway) and environment secrets.
-- Docker container build/runtime test with Docker Desktop running.
-- Live Groq LLM retry on `59201379-7877-4787-a522-a8892ad13e9e`, live adaptive LLM replacement, physical microphone walkthrough, and two-account Brevo email confirmation walkthrough.
+1. **GitHub / Render / Vercel Account Access:** `gh`, `vercel`, and `render` CLIs are not installed/authenticated on this host, and no `git remote` is configured. Owner must create/authenticate the private `rolefit` GitHub repo and connect Render + Vercel (or authenticate CLIs).
+2. **Docker Desktop & Chrome Remote Debugging:** Docker Desktop daemon is stopped locally, and Chrome's `"Allow remote debugging?"` prompt timed out.
+3. **Manual Physical Microphone & Two-Account Brevo Inbox:** Pending manual owner testing.

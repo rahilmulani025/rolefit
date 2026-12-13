@@ -14,7 +14,7 @@ from app.ai.schemas.evaluation import (
 )
 from app.core.auth import AuthenticatedUser, require_user
 from app.core.database import get_db
-from app.core.settings import Settings
+from app.core.settings import Settings, get_settings
 from app.main import create_app
 from app.services.interview import answer_evaluator, evaluation_service
 from app.services.interview.evaluation_rubrics import RUBRIC_REGISTRY, get_rubric_for_category
@@ -37,6 +37,7 @@ def _test_settings() -> Settings:
         supabase_publishable_key="sb_publishable_test_key",
         cors_allowed_origins=["http://localhost:3000"],
         groq_api_key="gsk_test",
+        groq_model="openai/gpt-oss-120b",
     )
 
 
@@ -476,6 +477,7 @@ def test_evaluation_endpoints_lifecycle_partial_retry_idempotency_and_rls(monkey
 
     fastapi_app.dependency_overrides[require_user] = lambda: active_user["user"]
     fastapi_app.dependency_overrides[get_db] = _override_db
+    fastapi_app.dependency_overrides[get_settings] = _test_settings
     client = TestClient(app)
 
     # 1. Consent required

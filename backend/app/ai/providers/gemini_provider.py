@@ -46,6 +46,7 @@ class GeminiProvider(AIProvider):
             temperature=request.temperature,
             max_output_tokens=request.max_output_tokens,
             response_mime_type="application/json",
+            thinking_config=types.ThinkingConfig(thinking_budget=256),
             http_options=types.HttpOptions(timeout=max(1000, int(request.timeout_seconds * 1000))),
         )
 
@@ -70,6 +71,10 @@ class GeminiProvider(AIProvider):
         except TimeoutError:
             raise ai_timeout() from None
         except OSError:
+            raise ai_provider_unavailable() from None
+        except Exception as exc:
+            if "timeout" in type(exc).__name__.lower() or "timed out" in str(exc).lower():
+                raise ai_timeout() from None
             raise ai_provider_unavailable() from None
 
         latency_ms = int((time.monotonic() - started) * 1000)

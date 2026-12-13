@@ -29,7 +29,7 @@ export function getApiBaseUrl(): URL {
   ) {
     throw new Error("Invalid NEXT_PUBLIC_API_BASE_URL");
   }
-  url.pathname = url.pathname.replace(/\/*$/, "/");
+  url.pathname = url.pathname === "/" ? "/api/v1/" : url.pathname.replace(/\/*$/, "/");
   return url;
 }
 

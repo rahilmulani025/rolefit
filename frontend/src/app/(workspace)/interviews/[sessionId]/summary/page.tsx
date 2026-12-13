@@ -1,16 +1,33 @@
 "use client";
 
-import { ArrowLeft, CheckCircle2, Clock, Info, Plus } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  BarChart3,
+  CheckCircle2,
+  Clock,
+  Info,
+  Plus,
+  RefreshCw,
+  Sparkles,
+} from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { buttonClassName } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErrorState } from "@/components/ui/error-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { getClientAccessToken } from "@/lib/auth/session-token";
+import {
+  formatEvaluationError,
+  getLatestSessionEvaluation,
+  requestInterviewEvaluation,
+  retryInterviewEvaluation,
+  type EvaluationRun,
+} from "@/services/evaluations";
 import {
   formatDurationSeconds,
   formatInterviewError,
@@ -20,19 +37,33 @@ import {
 
 export default function InterviewSummaryPage() {
   const params = useParams<{ sessionId: string }>();
+  const router = useRouter();
   const sessionId = params?.sessionId ?? "";
 
   const [summary, setSummary] = useState<InterviewCompletionSummary | null>(null);
+  const [evalRun, setEvalRun] = useState<EvaluationRun | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [consent, setConsent] = useState(false);
+  const [evaluating, setEvaluating] = useState(false);
+  const [evalError, setEvalError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!sessionId) return;
     let cancelled = false;
     void getClientAccessToken()
-      .then((token) => getInterviewSummary(token, sessionId))
-      .then((data) => {
-        if (!cancelled) setSummary(data);
+      .then((token) =>
+        Promise.all([
+          getInterviewSummary(token, sessionId),
+          getLatestSessionEvaluation(token, sessionId),
+        ]),
+      )
+      .then(([sumData, runData]) => {
+        if (!cancelled) {
+          setSummary(sumData);
+          setEvalRun(runData);
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(formatInterviewError(err));
@@ -44,6 +75,43 @@ export default function InterviewSummaryPage() {
       cancelled = true;
     };
   }, [sessionId]);
+
+  async function handleGenerateEvaluation() {
+    if (!consent || evaluating) return;
+    setEvaluating(true);
+    setEvalError(null);
+    try {
+      const token = await getClientAccessToken();
+      const run = await requestInterviewEvaluation(token, sessionId, {
+        consent_external_ai: true,
+      });
+      setEvalRun(run);
+      if (run.report) {
+        router.push(`/interviews/${sessionId}/report`);
+      }
+    } catch (err) {
+      setEvalError(formatEvaluationError(err));
+    } finally {
+      setEvaluating(false);
+    }
+  }
+
+  async function handleRetry() {
+    if (!evalRun || evaluating) return;
+    setEvaluating(true);
+    setEvalError(null);
+    try {
+      const token = await getClientAccessToken();
+      const updated = await retryInterviewEvaluation(token, evalRun.id, {
+        consent_external_ai: true,
+      });
+      setEvalRun(updated);
+    } catch (err) {
+      setEvalError(formatEvaluationError(err));
+    } finally {
+      setEvaluating(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -80,25 +148,122 @@ export default function InterviewSummaryPage() {
         title={summary.target_role}
         description={`${summary.company ? `${summary.company} · ` : ""}${summary.interview_type.replace(/_/g, " ")} · ${summary.difficulty} · ${summary.practice_mode.replace(/_/g, " ")}`}
         actions={
-          <Link
-            href="/interviews/new"
-            className={buttonClassName({ variant: "primary", size: "sm" })}
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            <span>New Interview</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {evalRun?.report && (
+              <Link
+                href={`/interviews/${sessionId}/report`}
+                className={buttonClassName({ variant: "primary", size: "sm" })}
+              >
+                <BarChart3 className="size-4" aria-hidden="true" />
+                <span>View Performance Report</span>
+              </Link>
+            )}
+            <Link
+              href="/interviews/new"
+              className={buttonClassName({ variant: "outline", size: "sm" })}
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              <span>New Interview</span>
+            </Link>
+          </div>
         }
       />
 
-      <div className="flex items-start gap-2.5 rounded-lg border border-line bg-canvas p-3.5 text-xs text-muted">
-        <Info className="mt-0.5 size-4 shrink-0 text-navy" aria-hidden="true" />
-        <p>
-          Your answers are saved and ready for{" "}
-          <span className="font-semibold text-navy">Milestone 9</span>. Detailed AI rubric
-          evaluation, correctness ratings, and performance scores are not yet generated in this
-          release.
-        </p>
-      </div>
+      {/* AI Evaluation Panel */}
+      <Card className="border-t-4 border-t-teal">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-base">AI Answer Evaluation & Performance Report</CardTitle>
+            {evalRun && (
+              <Badge
+                tone={
+                  evalRun.status === "completed"
+                    ? "success"
+                    : evalRun.status === "partially_completed"
+                      ? "warning"
+                      : "danger"
+                }
+              >
+                {evalRun.status.replace(/_/g, " ")}
+              </Badge>
+            )}
+          </div>
+          <CardDescription>
+            {evalRun
+              ? `Evaluated ${evalRun.evaluated_answer_count} of ${evalRun.total_eligible_answers} submitted answer(s)${evalRun.failed_answer_count > 0 ? ` (${evalRun.failed_answer_count} failed)` : ""}.`
+              : "Evaluate your submitted answers against category-specific rubrics for criterion scores, grounded feedback, and a personalized study plan."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-xs">
+          {evalError && <ErrorState title="Evaluation failed" description={evalError} />}
+
+          {evalRun ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {evalRun.report && (
+                <Link
+                  href={`/interviews/${sessionId}/report`}
+                  className={buttonClassName({ variant: "primary", size: "sm" })}
+                >
+                  <BarChart3 className="size-3.5" aria-hidden="true" />
+                  <span>Open Performance Report</span>
+                </Link>
+              )}
+              {evalRun.failed_answer_count > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={evaluating}
+                  onClick={() => void handleRetry()}
+                  leftIcon={<RefreshCw className="size-3.5" />}
+                >
+                  Retry failed ({evalRun.failed_answer_count})
+                </Button>
+              )}
+              {evalRun.status === "partially_completed" && (
+                <span className="inline-flex items-center gap-1 text-warning">
+                  <AlertTriangle className="size-3.5" aria-hidden="true" />
+                  Partial evaluation — retry to score remaining answers.
+                </span>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="flex items-start gap-2 rounded-lg border border-line bg-canvas p-3 text-muted">
+                <Info className="mt-0.5 size-4 shrink-0 text-navy" aria-hidden="true" />
+                <p>
+                  Only submitted answers ({summary.answered_questions}) will be sent to RoleFit&apos;s
+                  AI provider for educational rubric feedback. Skipped questions (
+                  {summary.skipped_questions}) are not evaluated. AI practice scores do not
+                  represent employer hiring decisions.
+                </p>
+              </div>
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-surface p-3 text-ink">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                  disabled={evaluating}
+                  className="mt-0.5 size-4 accent-teal"
+                />
+                <span>
+                  I consent to sending my submitted interview answers and question context to
+                  RoleFit&apos;s configured external AI provider for educational evaluation.
+                </span>
+              </label>
+              <Button
+                variant="primary"
+                size="md"
+                loading={evaluating}
+                disabled={!consent || evaluating}
+                onClick={() => void handleGenerateEvaluation()}
+                leftIcon={<Sparkles className="size-4" />}
+              >
+                Generate AI Evaluation
+              </Button>
+            </>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 sm:grid-cols-4">
         <Card>

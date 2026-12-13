@@ -352,14 +352,13 @@ def generate_optimization_session(
             allow_fallback=payload.allow_fallback,
         )
     except AIProviderError as exc:
+        err_provider = getattr(exc, "provider", None) or settings.ai_provider
         cp_repo.record_ai_usage_log(
             session,
             user_id=user_id,
             operation_type="resume_optimization",
-            provider=exc.provider or settings.ai_provider,
-            model=settings.groq_model
-            if (exc.provider or settings.ai_provider) == "groq"
-            else settings.gemini_model,
+            provider=err_provider,
+            model=settings.groq_model if err_provider == "groq" else settings.gemini_model,
             prompt_version=OPTIMIZATION_PROMPT_VERSION,
             request_status="failed",
             error_category=exc.code,

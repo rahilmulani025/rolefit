@@ -36,6 +36,7 @@ import {
   type Resume,
 } from "@/services/resumes";
 import { type AnalysisSummaryItem } from "@/services/analyses";
+import { type PerformanceOverview } from "@/services/evaluations";
 import { type InterviewSessionSummary } from "@/services/interviews";
 
 const nextSteps = [
@@ -74,6 +75,7 @@ export function DashboardView({
   savedVersionsTotal = 0,
   interviewTotal = 0,
   recentInterviews = [],
+  performanceOverview = null,
 }: {
   name: string | null;
   profileUnavailable: boolean;
@@ -86,6 +88,7 @@ export function DashboardView({
   savedVersionsTotal?: number;
   interviewTotal?: number;
   recentInterviews?: InterviewSessionSummary[];
+  performanceOverview?: PerformanceOverview | null;
 }) {
   const [sampleOpen, setSampleOpen] = useState(false);
   const latestAnalysis = recentAnalyses[0] ?? null;
@@ -231,14 +234,27 @@ export function DashboardView({
             <CardDescription>
               {activeInterview
                 ? `In progress: ${activeInterview.target_role} (${activeInterview.answered_count}/${activeInterview.primary_question_count})`
-                : interviewTotal > 0
-                  ? `${completedInterviews} completed · AI evaluation activates in M9.`
-                  : "Practice tailored technical and behavioral mock interviews."}
+                : performanceOverview && performanceOverview.evaluated_interviews_count > 0
+                  ? `${performanceOverview.evaluated_interviews_count} evaluated · Latest quality: ${performanceOverview.latest_report?.primary_answer_quality !== null && performanceOverview.latest_report?.primary_answer_quality !== undefined ? `${performanceOverview.latest_report.primary_answer_quality.toFixed(1)}%` : "Unavailable"}`
+                  : interviewTotal > 0
+                    ? `${completedInterviews} completed · Ready for AI evaluation.`
+                    : "Practice tailored technical and behavioral mock interviews."}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex items-center justify-between gap-2 pt-0">
-            <Link href="/interviews" className="text-xs text-muted hover:underline">
-              {interviewTotal > 0 ? "View sessions" : "Start interview"}
+            <Link
+              href={
+                performanceOverview && performanceOverview.evaluated_interviews_count > 0
+                  ? "/performance"
+                  : "/interviews"
+              }
+              className="text-xs text-muted hover:underline"
+            >
+              {performanceOverview && performanceOverview.evaluated_interviews_count > 0
+                ? "View performance"
+                : interviewTotal > 0
+                  ? "View sessions"
+                  : "Start interview"}
             </Link>
             <Link
               href={activeInterview ? `/interviews/${activeInterview.id}` : "/interviews/new"}

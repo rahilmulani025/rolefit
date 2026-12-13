@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1.account import router as account_router
 from app.api.v1.analyses import router as analyses_router
 from app.api.v1.candidate_profiles import router as candidate_profiles_router
+from app.api.v1.evaluations import router as evaluations_router
 from app.api.v1.interviews import router as interviews_router
 from app.api.v1.optimizations import router as optimizations_router
 from app.api.v1.resume_exports import router as resume_exports_router
@@ -27,6 +28,7 @@ def create_router(settings: Settings) -> APIRouter:
     router.include_router(optimizations_router)
     router.include_router(resume_exports_router)
     router.include_router(interviews_router)
+    router.include_router(evaluations_router)
     router.add_api_route("/health", health, methods=["GET"], summary="API health")
 
     @router.get("/info")

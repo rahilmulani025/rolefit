@@ -28,6 +28,7 @@ function NewInterviewWizardInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const preselectedAnalysisId = searchParams.get("analysisId");
+  const preselectedTopic = searchParams.get("topic");
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [loading, setLoading] = useState(true);
@@ -35,12 +36,18 @@ function NewInterviewWizardInner() {
   const [resumes, setResumes] = useState<Resume[]>([]);
 
   const [contextType, setContextType] = useState<ContextType>(
-    preselectedAnalysisId ? "job_analysis" : "job_analysis",
+    preselectedTopic ? "role_only" : "job_analysis",
   );
   const [analysisId, setAnalysisId] = useState<string>(preselectedAnalysisId ?? "");
-  const [targetRole, setTargetRole] = useState("");
+  const [targetRole, setTargetRole] = useState(
+    preselectedTopic ? `Topic Practice: ${preselectedTopic}` : "",
+  );
   const [company, setCompany] = useState("");
-  const [jobDescription, setJobDescription] = useState("");
+  const [jobDescription, setJobDescription] = useState(
+    preselectedTopic
+      ? `Focused practice on ${preselectedTopic}. Include conceptual and practical questions.`
+      : "",
+  );
 
   const [interviewType, setInterviewType] = useState<InterviewType>("mixed");
   const [difficulty, setDifficulty] = useState<DifficultyLevel>("intermediate");
@@ -65,7 +72,9 @@ function NewInterviewWizardInner() {
         if (cancelled) return;
         setAnalyses(anaRes.items);
         setResumes(resRes.items);
-        if (preselectedAnalysisId) {
+        if (preselectedTopic) {
+          setContextType("role_only");
+        } else if (preselectedAnalysisId) {
           setContextType("job_analysis");
           setAnalysisId(preselectedAnalysisId);
         } else if (anaRes.items.length > 0) {
@@ -84,7 +93,7 @@ function NewInterviewWizardInner() {
     return () => {
       cancelled = true;
     };
-  }, [preselectedAnalysisId]);
+  }, [preselectedAnalysisId, preselectedTopic]);
 
   const selectedAnalysis = analyses.find((a) => a.id === analysisId) ?? null;
 

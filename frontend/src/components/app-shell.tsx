@@ -53,7 +53,7 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/builder", label: "Resume Builder", icon: Layers },
       { href: "/interviews", label: "Mock Interviews", icon: MessageSquareText },
-      { href: "/performance", label: "Performance", icon: BarChart3, badge: "M9" },
+      { href: "/performance", label: "Performance", icon: BarChart3 },
     ],
   },
   {
